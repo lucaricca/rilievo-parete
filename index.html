@@ -118,7 +118,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
         <button id="copySvg">Copia SVG</button>
         <button id="copyTxt">Copia misure</button>
       </div>
-      <p class="note">SVG in scala, con gruppi separati: Area_da_rivestire, Parete, Ingombri, Quote. Quote in cm.</p>
+      <p class="note">SVG in scala, con gruppi separati: Area_da_rivestire, Parete, Ingombri, Spessori_rivestiti, Quote. Quote in cm.</p>
       <div id="out"></div>
     </div>
     <div class="card photo">
@@ -173,7 +173,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
 </dialog>
 <script>
 {
-const VERSION='9';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='10';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -340,13 +340,20 @@ function build(W,o){
   for(const e of W.els)if(!e.cov){const a=cl(e.x,W.W),b=cl(e.x+e.w,W.W),d=cl(e.y,W.H),u=cl(e.y+e.h,ceilOver(W,e));if(b>a&&u>d)cov+=`M${X(a)} ${Y(u)}H${X(b)}V${Y(d)}H${X(a)}Z`}
   const gCov=`<path d="${cov}" fill="${c.cov}" fill-rule="evenodd"/>`;
   const gWall=sloped(W)?`<path d="M${X(0)} ${Y(0)}${tp}V${Y(0)}Z" fill="none" stroke="${c.ink}" stroke-width="${o.live?2:2.5}"/>`:`<rect x="${X(0)}" y="${Y(W.H)}" width="${+(W.W*s).toFixed(2)}" height="${+(W.H*s).toFixed(2)}" fill="none" stroke="${c.ink}" stroke-width="${o.live?2:2.5}"/>`;
-  let gEl='',gDim='';
+  let gEl='',gDim='',gRv='';
   els.forEach((e,i)=>{
     const sel=o.live&&e.id===W.sel,col=sel?c.acc:(o.live?c.mute:c.ink),x1=X(e.x),x2=X(e.x+e.w),yt=Y(e.y+e.h),yb=Y(e.y),ew=x2-x1,eh=yb-yt;
     gEl+=`<g class="el" data-id="${esc(e.id)}"><rect x="${x1}" y="${yt}" width="${+ew.toFixed(2)}" height="${+eh.toFixed(2)}" fill="${e.cov?'none':c.el}" fill-opacity="${e.cov?0:0.85}" stroke="${sel?c.acc:c.ink}" stroke-width="${sel?2.5:1.3}"${e.cov?' stroke-dasharray="6 4"':''} style="cursor:pointer"/>`;
     if(ew>F*2.4&&eh>F*1.4)gEl+=txt((x1+x2)/2,(yt+yb)/2+(eh>F*2.8?-F*0.1:F*0.35),e.name,sel?c.acc:c.ink,'middle',0,F*1.05);
     if(ew>F*4.5&&eh>F*2.8)gEl+=txt((x1+x2)/2,(yt+yb)/2+F*1.05,fmt(e.w)+'×'+fmt(e.h)+(e.d?' p'+fmt(e.d):''),c.mute,'middle',0,F*0.85);
     gEl+='</g>';
+    /* imbotte rivestito: fascia in prospettiva sui lati dello spessore in cui passa la carta (indicativa, non in scala) */
+    const rv=rvOf(e);if((e.d||0)>0&&(rv.s||rv.t||rv.b)&&ew>8&&eh>8){
+      const i=Math.max(3,Math.min(e.d*s*0.5,ew*0.22,eh*0.22)),r=v=>+v.toFixed(2),a=r(x1+i),b=r(x2-i),t=r(yt+i),u=r(yb-i);
+      const P=q=>`<polygon points="${q}" fill="${c.cov}" stroke="${c.ink}" stroke-width="0.8" stroke-linejoin="round"/>`;
+      if(rv.s)gRv+=P(`${x1},${yt} ${a},${t} ${a},${u} ${x1},${yb}`)+P(`${x2},${yt} ${b},${t} ${b},${u} ${x2},${yb}`);
+      if(rv.t)gRv+=P(`${x1},${yt} ${x2},${yt} ${b},${t} ${a},${t}`);
+      if(rv.b)gRv+=P(`${x1},${yb} ${x2},${yb} ${b},${u} ${a},${u}`)}
     const ci=chain.indexOf(e);if(ci<0)return;const ry=Y(0)+G*(ci+1.1),cx=X(W.W)+G*(ci+1.1),ce=Math.max(0,ceilOver(W,e));
     gDim+=`<g>`+ln(x1,yb,x1,ry+T,col,0.8,'3 3')+ln(x2,yb,x2,ry+T,col,0.8,'3 3')
       +dimH(0,cl(e.x,W.W),ry,col)+dimH(cl(e.x,W.W),cl(e.x+e.w,W.W),ry,col)+dimH(cl(e.x+e.w,W.W),W.W,ry,col)
@@ -360,7 +367,7 @@ function build(W,o){
     +(pk?top(W).slice(1).map((q,i)=>dimH(top(W)[i][0],q[0],ty,c.ink)).join(''):'')
     +P.map(q=>ln(X(q.x),Y(q.h),X(q.x),ty+T,c.ink,0.8,'3 3')).join('')
     +UH.map((h,i)=>{const q=P.filter(a=>a.h===h).pop(),cx=X(W.W)+G*(n+2.1+i);return ln(X(q.x),Y(h),cx+T,Y(h),c.ink,0.8,'3 3')+dimV(0,h,cx,c.ink)}).join('');
-  return{gCov,gWall,gEl,gDim,w:W.W*s+padL+padR,h:W.H*s+padT+padB,s,ox,oy};
+  return{gCov,gWall,gEl,gDim,gRv,w:W.W*s+padL+padR,h:W.H*s+padT+padB,s,ox,oy};
 }
 const cprobe=document.createElement('i');cprobe.style.display='none';document.body.appendChild(cprobe);
 function col(v){cprobe.style.color=`var(${v})`;return getComputedStyle(cprobe).color}
@@ -371,7 +378,7 @@ function draw(){view=null;
   svg.setAttribute('viewBox',`0 0 ${cw} ${ch}`);
   if(!W.W||!W.H){svg.innerHTML=`<text x="${cw/2}" y="${ch/2}" text-anchor="middle" fill="${col('--mute')}" font-size="17" font-family="Archivo, sans-serif">Detta le misure della parete, es. 300x270</text>`;return}
   const b=build(W,{live:true,cw,ch,font:cw<520?11:12.5,gap:cw<520?19:23,pad:10,c:liveColors()});
-  svg.innerHTML=b.gCov+b.gWall+b.gEl+b.gDim;view={s:b.s,ox:b.ox,oy:b.oy};
+  svg.innerHTML=b.gCov+b.gWall+b.gEl+`<g pointer-events="none">${b.gRv}</g>`+b.gDim;view={s:b.s,ox:b.ox,oy:b.oy};
 }
 function exportSvg(){
   const W=wall();if(!W.W)return null;
@@ -380,7 +387,7 @@ function exportSvg(){
   const t1=`${W.name} — ${sizeTxt(W)}`,t2=`scala 1:${sc} · quote in cm · area da rivestire ${m2(a.cov)} m²`;
   const wcm=(b.w/s/sc).toFixed(2),hcm=(b.h/s/sc).toFixed(2);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${wcm}cm" height="${hcm}cm" viewBox="0 0 ${b.w.toFixed(2)} ${b.h.toFixed(2)}">\n`+
-  `<g id="Area_da_rivestire">${b.gCov}</g>\n<g id="Parete">${b.gWall}</g>\n<g id="Ingombri">${b.gEl.replace(/ class="el" data-id="[^"]*"/g,'').replace(/ style="cursor:pointer"/g,'')}</g>\n<g id="Quote">${b.gDim}</g>\n`+
+  `<g id="Area_da_rivestire">${b.gCov}</g>\n<g id="Parete">${b.gWall}</g>\n<g id="Ingombri">${b.gEl.replace(/ class="el" data-id="[^"]*"/g,'').replace(/ style="cursor:pointer"/g,'')}</g>\n<g id="Spessori_rivestiti">${b.gRv}</g>\n<g id="Quote">${b.gDim}</g>\n`+
   `<g id="Cartiglio"><text x="24" y="40" font-family="Archivo, Arial, sans-serif" font-size="24" font-weight="700" fill="#1a1a1a">${esc(t1)}</text><text x="24" y="66" font-family="Archivo, Arial, sans-serif" font-size="15" fill="#666666">${esc(t2)}</text></g>\n</svg>`;
 }
 function summary(){const W=wall(),a=areas(W);let t=`${W.name}: ${sizeTxt(W)}\n`;
