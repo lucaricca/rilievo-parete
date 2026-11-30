@@ -96,7 +96,8 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
       <div class="grid">
         <label>Nome<input type="text" id="wName"></label>
         <label>Larghezza cm<input type="number" inputmode="decimal" id="wW"></label>
-        <label>Altezza cm<input type="number" inputmode="decimal" id="wH"></label>
+        <label><span id="wHLab">Altezza cm</span><input type="number" inputmode="decimal" id="wH"></label>
+        <label>Altezza a destra cm<input type="number" inputmode="decimal" id="wHR" placeholder="se spiovente"></label>
       </div>
       <div class="stats" id="stats"></div>
       <p class="note" id="warn"></p>
@@ -124,6 +125,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
       <summary>Comandi che capisce</summary>
       <ul>
         <li><code>300x270</code> o <code>parete 300 per 270</code>: misure parete</li>
+        <li><code>spiovente 270 180</code>: soffitto inclinato, altezza 270 al muro sinistro e 180 al destro (oppure <code>alta sx 270</code>, <code>alta dx 180</code>, o i due campi altezza nella scheda Parete). <code>300x270</code> la riporta rettangolare</li>
         <li><code>tv 120x70</code>: crea o ridimensiona un elemento (qualsiasi nome: mobile, finestra, porta, dente, presa…)</li>
         <li><code>tv sx 40</code> / <code>tv 40 da sinistra</code>: distanza dal muro sinistro</li>
         <li><code>dx 30</code>: distanza dal muro destro</li>
@@ -164,7 +166,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
 </dialog>
 <script>
 {
-const VERSION='4';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='5';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -179,6 +181,12 @@ try{S=JSON.parse(localStorage.getItem('rilievo-v1'))}catch(e){}
 if(!S||!Array.isArray(S.walls)||!S.walls.length)S=sample();
 try{photos=JSON.parse(localStorage.getItem('rilievo-foto-v1'))||{}}catch(e){photos={}}
 const wall=()=>S.walls.find(w=>w.id===S.cur)||S.walls[0];
+/* soffitto spiovente: HL / HR = altezza al muro sinistro / destro; H resta sempre la più alta */
+const hL=W=>W.HL??W.H,hR=W=>W.HR??W.H,sloped=W=>W.HL!=null&&W.HR!=null&&W.HL!==W.HR;
+const hAt=(W,x)=>hL(W)+(hR(W)-hL(W))*(W.W?Math.max(0,Math.min(1,x/W.W)):0);
+const ceilOver=(W,e)=>Math.min(hAt(W,e.x),hAt(W,e.x+e.w));
+function setH(W,l,r){if(r==null||r===l){W.H=l;delete W.HL;delete W.HR}else{W.HL=l;W.HR=r;W.H=Math.max(l,r)}}
+const sizeTxt=W=>fmt(W.W)+' × '+(sloped(W)?fmt(hL(W))+' / '+fmt(hR(W))+' cm (spiovente: altezza sx / dx)':fmt(W.H)+' cm');
 const save=()=>{try{localStorage.setItem('rilievo-v1',JSON.stringify(S))}catch(e){}};
 const push=()=>{hist.push(JSON.stringify(S));if(hist.length>100)hist.shift()};
 function say(t,cls){const m=$('#msg');m.textContent=t;m.className=cls||''}
@@ -204,6 +212,11 @@ function run(raw){
   if(m){const e=findEl(W,m[2]);if(!e)return say('Non trovo “'+m[2]+'”','err');push();W.els=W.els.filter(x=>x!==e);if(W.sel===e.id)W.sel=null;return commit(e.name+' eliminato')}
   m=t.match(/^(rivesti|escludi)\s+(.+)$/);
   if(m){const e=findEl(W,m[2]);if(!e)return say('Non trovo “'+m[2]+'”','err');push();e.cov=m[1]==='rivesti';W.sel=e.id;return commit(e.name+(e.cov?': la carta ci passa sopra':': escluso dall’area da rivestire'))}
+  const sl={};
+  t=t.replace(/(?:^|\s)(?:spiovente|mansarda|inclinato|inclinata)\s+(\d+(?:\.\d+)?)(?:\s+(?:e|a)\s+|\s*[-\/]\s*|\s+)(\d+(?:\.\d+)?)(?=\s|$)/,(a,l,r)=>{sl.l=+l;sl.r=+r;return ' '});
+  t=t.replace(/(?:^|\s)(?:alta|alto|altezza|h)\s+(?:a\s+)?(sx|sinistra|sin|dx|destra)\s+(\d+(?:\.\d+)?)(?=\s|$)/g,(a,s,n)=>{sl[s[0]==='s'?'l':'r']=+n;return ' '});
+  const hasSl=sl.l!=null||sl.r!=null;
+  if(!hasSl&&/(?:^|\s)(?:spiovente|mansarda|inclinato|inclinata)(?=\s|$)/.test(t))return say('Spiovente: dimmi le due altezze, sinistra e destra, es. spiovente 270 180','err');
   let size=null;
   t=t.replace(/(\d+(?:\.\d+)?)\s*(?:x|per|\*|×)\s*(\d+(?:\.\d+)?)/,(a,b,c)=>{size=[parseFloat(b),parseFloat(c)];return ' '});
   /* "sx 30 da porta": la misura parte dal bordo di un altro elemento invece che dal muro */
@@ -231,10 +244,11 @@ function run(raw){
   for(const k in refs)if(!RELW[k])return say('“da '+refs[k].name+'” vale solo con sx, dx, terra, soffitto','err');
   if(bad.length)return say('Non capisco “'+bad.join(' ')+'”: aggiungi sx, dx, terra, larga…','err');
   const nm=name.join(' ');
-  if(isWall||(!nm&&size)){
-    if(!size&&ops.w==null&&ops.h==null)return say('Dimmi le misure della parete, es. 300x270','err');
-    push();if(size){W.W=size[0];W.H=size[1]}if(ops.w!=null)W.W=ops.w;if(ops.h!=null)W.H=ops.h;S.sampleFlag=false;
-    return commit(W.name+': '+fmt(W.W)+' × '+fmt(W.H)+' cm');
+  if(isWall||hasSl||(!nm&&size)){
+    if(!size&&ops.w==null&&ops.h==null&&!hasSl)return say('Dimmi le misure della parete, es. 300x270','err');
+    push();let l=hL(W),r=hR(W);if(size){W.W=size[0];l=r=size[1]}if(ops.w!=null)W.W=ops.w;if(ops.h!=null)l=r=ops.h;
+    if(sl.l!=null)l=sl.l;if(sl.r!=null)r=sl.r;setH(W,l,r);S.sampleFlag=false;
+    return commit(W.name+': '+sizeTxt(W));
   }
   let e=nm?findEl(W,nm):W.els.find(x=>x.id===W.sel),created=false;
   if(!e&&!nm)return say('Indica prima un elemento, es. “tv 120x70”','err');
@@ -244,10 +258,10 @@ function run(raw){
   if(!e){e={id:uid(),name:nm,w:60,h:60,x:0,y:0,d:0,cov:COVER.test(nm)};W.els.push(e);created=true}
   if(size){e.w=size[0];e.h=size[1]}
   if(ops.w!=null)e.w=ops.w;if(ops.h!=null)e.h=ops.h;if(ops.d!=null)e.d=ops.d;
-  if(created){e.x=(W.W-e.w)/2;e.y=(W.H-e.h)/2}
+  if(created){e.x=(W.W-e.w)/2;e.y=(ceilOver(W,e)-e.h)/2}
   if(center)e.x=(W.W-e.w)/2;
   if(ops.sx!=null)e.x=ops.sx;if(ops.dx!=null)e.x=W.W-ops.dx-e.w;
-  if(ops.fl!=null)e.y=ops.fl;if(ops.tp!=null)e.y=W.H-ops.tp-e.h;
+  if(ops.fl!=null)e.y=ops.fl;if(ops.tp!=null)e.y=ceilOver(W,e)-ops.tp-e.h;
   let relMsg='';for(const k in refs){placeRel(e,refs[k],k,ops[k]);relMsg+=' · '+fmt(ops[k])+' '+RELW[k]+' '+refs[k].name}
   W.sel=e.id;S.sampleFlag=false;
   commit((created?'Nuovo: ':'')+e.name+' '+fmt(e.w)+'×'+fmt(e.h)+' · sx '+fmt(e.x)+' · dx '+fmt(W.W-e.x-e.w)+' · terra '+fmt(e.y)+relMsg);
@@ -259,17 +273,19 @@ function relUI(W,e){const o=W.els.filter(x=>x!==e).sort((a,b)=>a.x-b.x);if(!o.le
   const near=o.reduce((a,b)=>Math.abs(b.x+b.w/2-e.x-e.w/2)<Math.abs(a.x+a.w/2-e.x-e.w/2)?b:a),side=near.x+near.w/2<=e.x+e.w/2?'sx':'dx';
   return `<div data-rel><p class="note" style="margin-bottom:6px">Distanza da un altro elemento (invece che dal muro)</p><div class="grid"><label>Distanza cm<input type="number" inputmode="decimal" step="any" id="relD"></label><label>Posizione<select id="relS">${Object.keys(RELW).map(k=>`<option value="${k}"${k===side?' selected':''}>${RELW[k]}</option>`).join('')}</select></label><label>Elemento<select id="relE">${o.map(x=>`<option value="${esc(x.id)}"${x===near?' selected':''}>${esc(x.name)}</option>`).join('')}</select></label></div><div class="row" style="margin-top:10px"><button type="button" id="relGo">Applica</button></div></div>`}
 function warnings(W){const out=[];if(!W.W)return out;
-  for(const e of W.els){const o=Math.max(-e.x,-e.y,e.x+e.w-W.W,e.y+e.h-W.H);if(o>0.05)out.push('attenzione: '+e.name+' esce dalla parete di '+fmt(o)+' cm')}
+  for(const e of W.els){const o=Math.max(-e.x,-e.y,e.x+e.w-W.W,e.y+e.h-ceilOver(W,e));if(o>0.05)out.push('attenzione: '+e.name+' esce dalla parete di '+fmt(o)+' cm')}
   return out}
-function areas(W){const tot=W.W*W.H;let ex=0,ret=0;
-  for(const e of W.els){const w=Math.max(0,Math.min(e.x+e.w,W.W)-Math.max(e.x,0)),h=Math.max(0,Math.min(e.y+e.h,W.H)-Math.max(e.y,0));
-    if(e.cov)ret+=2*(e.d||0)*h;else ex+=w*h}
+function areas(W){const tot=W.W*(hL(W)+hR(W))/2;let ex=0,ret=0;
+  for(const e of W.els){const a=Math.max(e.x,0),w=Math.max(0,Math.min(e.x+e.w,W.W)-a),y0=Math.max(e.y,0),h=Math.max(0,Math.min(e.y+e.h,ceilOver(W,e))-y0);
+    if(e.cov)ret+=2*(e.d||0)*h;
+    else if(e.y+e.h<=ceilOver(W,e))ex+=w*h;
+    else{const n=200;for(let i=0;i<n;i++)ex+=w/n*Math.max(0,Math.min(e.y+e.h,hAt(W,a+(i+.5)*w/n))-y0)}}
   return{tot,ex,ret,cov:tot-ex+ret}}
 
 /* ---------- drawing ---------- */
 function build(W,o){
   const F=o.font,G=o.gap,c=o.c,els=[...W.els].sort((a,b)=>a.x-b.x||a.y-b.y),selE=o.live&&els.find(e=>e.id===W.sel),chain=selE?[selE]:els,n=chain.length;
-  const padL=o.pad+G*1.8,padT=o.pad+G*1.8+(o.titleH||0),padR=o.pad+G*(n+0.9),padB=o.pad+G*(n+0.9);
+  const padL=o.pad+G*1.8,padT=o.pad+G*1.8+(o.titleH||0),padR=o.pad+G*(n+0.9+(sloped(W)?1:0)),padB=o.pad+G*(n+0.9);
   let s,ox,oy;
   if(o.live){s=Math.max(0.02,Math.min((o.cw-padL-padR)/W.W,(o.ch-padT-padB)/W.H));
     ox=padL+(o.cw-(W.W*s+padL+padR))/2;oy=padT+(o.ch-(W.H*s+padT+padB))/2}
@@ -282,10 +298,10 @@ function build(W,o){
   const dimV=(a,b,x,col)=>{if(Math.abs(b-a)<0.05)return'';const y1=Y(a),y2=Y(b),l=fmt(b-a),sm=Math.abs(y2-y1)<l.length*F*0.55+4;
     return ln(x,y1,x,y2,col,1)+ln(x-T,y1+T,x+T,y1-T,col,1.4)+ln(x-T,y2+T,x+T,y2-T,col,1.4)+txt(x-F*0.3,(y1+y2)/2,l,col,'middle',1,sm?F*0.78:F)};
   const cl=(v,mx)=>Math.max(0,Math.min(mx,v));
-  let cov=`M${X(0)} ${Y(W.H)}H${X(W.W)}V${Y(0)}H${X(0)}Z`;
-  for(const e of W.els)if(!e.cov){const a=cl(e.x,W.W),b=cl(e.x+e.w,W.W),d=cl(e.y,W.H),u=cl(e.y+e.h,W.H);if(b>a&&u>d)cov+=`M${X(a)} ${Y(u)}H${X(b)}V${Y(d)}H${X(a)}Z`}
+  let cov=`M${X(0)} ${Y(hL(W))}L${X(W.W)} ${Y(hR(W))}V${Y(0)}H${X(0)}Z`;
+  for(const e of W.els)if(!e.cov){const a=cl(e.x,W.W),b=cl(e.x+e.w,W.W),d=cl(e.y,W.H),u=cl(e.y+e.h,ceilOver(W,e));if(b>a&&u>d)cov+=`M${X(a)} ${Y(u)}H${X(b)}V${Y(d)}H${X(a)}Z`}
   const gCov=`<path d="${cov}" fill="${c.cov}" fill-rule="evenodd"/>`;
-  const gWall=`<rect x="${X(0)}" y="${Y(W.H)}" width="${+(W.W*s).toFixed(2)}" height="${+(W.H*s).toFixed(2)}" fill="none" stroke="${c.ink}" stroke-width="${o.live?2:2.5}"/>`;
+  const gWall=sloped(W)?`<path d="M${X(0)} ${Y(0)}V${Y(hL(W))}L${X(W.W)} ${Y(hR(W))}V${Y(0)}Z" fill="none" stroke="${c.ink}" stroke-width="${o.live?2:2.5}"/>`:`<rect x="${X(0)}" y="${Y(W.H)}" width="${+(W.W*s).toFixed(2)}" height="${+(W.H*s).toFixed(2)}" fill="none" stroke="${c.ink}" stroke-width="${o.live?2:2.5}"/>`;
   let gEl='',gDim='';
   els.forEach((e,i)=>{
     const sel=o.live&&e.id===W.sel,col=sel?c.acc:(o.live?c.mute:c.ink),x1=X(e.x),x2=X(e.x+e.w),yt=Y(e.y+e.h),yb=Y(e.y),ew=x2-x1,eh=yb-yt;
@@ -293,15 +309,15 @@ function build(W,o){
     if(ew>F*2.4&&eh>F*1.4)gEl+=txt((x1+x2)/2,(yt+yb)/2+(eh>F*2.8?-F*0.1:F*0.35),e.name,sel?c.acc:c.ink,'middle',0,F*1.05);
     if(ew>F*4.5&&eh>F*2.8)gEl+=txt((x1+x2)/2,(yt+yb)/2+F*1.05,fmt(e.w)+'×'+fmt(e.h)+(e.d?' p'+fmt(e.d):''),c.mute,'middle',0,F*0.85);
     gEl+='</g>';
-    const ci=chain.indexOf(e);if(ci<0)return;const ry=Y(0)+G*(ci+1.1),cx=X(W.W)+G*(ci+1.1);
+    const ci=chain.indexOf(e);if(ci<0)return;const ry=Y(0)+G*(ci+1.1),cx=X(W.W)+G*(ci+1.1),ce=Math.max(0,ceilOver(W,e));
     gDim+=`<g>`+ln(x1,yb,x1,ry+T,col,0.8,'3 3')+ln(x2,yb,x2,ry+T,col,0.8,'3 3')
       +dimH(0,cl(e.x,W.W),ry,col)+dimH(cl(e.x,W.W),cl(e.x+e.w,W.W),ry,col)+dimH(cl(e.x+e.w,W.W),W.W,ry,col)
       +txt(X(0)-6,ry+F*0.35,e.name.slice(0,8),col,'end',0,F*0.85)
       +ln(x2,yt,cx+T,yt,col,0.8,'3 3')+ln(x2,yb,cx+T,yb,col,0.8,'3 3')
-      +dimV(0,cl(e.y,W.H),cx,col)+dimV(cl(e.y,W.H),cl(e.y+e.h,W.H),cx,col)+dimV(cl(e.y+e.h,W.H),W.H,cx,col)
+      +dimV(0,cl(e.y,ce),cx,col)+dimV(cl(e.y,ce),cl(e.y+e.h,ce),cx,col)+dimV(cl(e.y+e.h,ce),ce,cx,col)
       +(n>1?txt(cx,Y(W.H)-8-(ci%2)*F,e.name.slice(0,5),col,'middle',0,F*0.8):'')+'</g>';
   });
-  gDim+=dimH(0,W.W,Y(W.H)-G*1.1,c.ink)+dimV(0,W.H,X(0)-G*1.1,c.ink);
+  gDim+=dimH(0,W.W,Y(W.H)-G*1.1,c.ink)+dimV(0,hL(W),X(0)-G*1.1,c.ink)+(sloped(W)?dimV(0,hR(W),X(W.W)+G*(n+1.1),c.ink):'');
   return{gCov,gWall,gEl,gDim,w:W.W*s+padL+padR,h:W.H*s+padT+padB,s,ox,oy};
 }
 const cprobe=document.createElement('i');cprobe.style.display='none';document.body.appendChild(cprobe);
@@ -319,14 +335,14 @@ function exportSvg(){
   const W=wall();if(!W.W)return null;
   const sc=+$('#scale').value,s=1000/Math.max(W.W,W.H),c={ink:'#1a1a1a',acc:'#e0331d',mute:'#666666',el:'#d6d9dc',cov:'#fff1a8'};
   const b=build(W,{live:false,s,font:15,gap:30,pad:24,titleH:70,c}),a=areas(W);
-  const t1=`${W.name} — ${fmt(W.W)} × ${fmt(W.H)} cm`,t2=`scala 1:${sc} · quote in cm · area da rivestire ${m2(a.cov)} m²`;
+  const t1=`${W.name} — ${sizeTxt(W)}`,t2=`scala 1:${sc} · quote in cm · area da rivestire ${m2(a.cov)} m²`;
   const wcm=(b.w/s/sc).toFixed(2),hcm=(b.h/s/sc).toFixed(2);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${wcm}cm" height="${hcm}cm" viewBox="0 0 ${b.w.toFixed(2)} ${b.h.toFixed(2)}">\n`+
   `<g id="Area_da_rivestire">${b.gCov}</g>\n<g id="Parete">${b.gWall}</g>\n<g id="Ingombri">${b.gEl.replace(/ class="el" data-id="[^"]*"/g,'').replace(/ style="cursor:pointer"/g,'')}</g>\n<g id="Quote">${b.gDim}</g>\n`+
   `<g id="Cartiglio"><text x="24" y="40" font-family="Archivo, Arial, sans-serif" font-size="24" font-weight="700" fill="#1a1a1a">${esc(t1)}</text><text x="24" y="66" font-family="Archivo, Arial, sans-serif" font-size="15" fill="#666666">${esc(t2)}</text></g>\n</svg>`;
 }
-function summary(){const W=wall(),a=areas(W);let t=`${W.name}: ${fmt(W.W)} × ${fmt(W.H)} cm\n`;
-  for(const e of [...W.els].sort((p,q)=>p.x-q.x))t+=`- ${e.name}: ${fmt(e.w)}×${fmt(e.h)}${e.d?' prof '+fmt(e.d):''} · da sx ${fmt(e.x)} · da dx ${fmt(W.W-e.x-e.w)} · da terra ${fmt(e.y)} · dal soffitto ${fmt(W.H-e.y-e.h)}${e.cov?' (rivestito)':''}\n`;
+function summary(){const W=wall(),a=areas(W);let t=`${W.name}: ${sizeTxt(W)}\n`;
+  for(const e of [...W.els].sort((p,q)=>p.x-q.x))t+=`- ${e.name}: ${fmt(e.w)}×${fmt(e.h)}${e.d?' prof '+fmt(e.d):''} · da sx ${fmt(e.x)} · da dx ${fmt(W.W-e.x-e.w)} · da terra ${fmt(e.y)} · dal soffitto ${fmt(ceilOver(W,e)-e.y-e.h)}${e.cov?' (rivestito)':''}\n`;
   return t+`Area da rivestire: ${m2(a.cov)} m²`}
 
 /* ---------- panel ---------- */
@@ -337,11 +353,11 @@ function renderAll(){
   $('#els').innerHTML=(W.els.map(e=>`<button class="chip${e.id===W.sel?' on':''}" data-sel="${esc(e.id)}">${esc(e.name)}</button>`).join('')||'<p class="note">Nessun elemento. Scrivi per esempio <code>tv 120x70</code> o tieni premuto sulla parete.</p>')+(W.W?'<button class="chip add" data-add>+ Aggiungi</button>':'');
   const e=W.els.find(x=>x.id===W.sel);
   $('#editor').innerHTML=e?`<div class="card"><h2>${esc(e.name)}<button id="delEl">Elimina</button></h2><div class="grid">
-    ${[['name','Nome','text',e.name],['w','Larghezza',0,e.w],['h','Altezza',0,e.h],['x','Da sinistra',0,e.x],['dx','Da destra',0,W.W-e.x-e.w],['y','Da terra',0,e.y],['tp','Dal soffitto',0,W.H-e.y-e.h],['d','Profondità',0,e.d||0]]
+    ${[['name','Nome','text',e.name],['w','Larghezza',0,e.w],['h','Altezza',0,e.h],['x','Da sinistra',0,e.x],['dx','Da destra',0,W.W-e.x-e.w],['y','Da terra',0,e.y],['tp','Dal soffitto',0,ceilOver(W,e)-e.y-e.h],['d','Profondità',0,e.d||0]]
      .map(([k,l,ty,v])=>`<label>${l}${ty?'':' cm'}<input data-k="${k}" type="${ty||'number'}" ${ty?'':'inputmode="decimal" step="any"'} value="${ty?esc(v):+(+v).toFixed(1)}"></label>`).join('')}</div>
     ${relUI(W,e)}
     <label class="chk"><input type="checkbox" id="covEl"${e.cov?' checked':''}> La carta ci passa sopra (dente, pilastro)</label></div>`:'';
-  $('#wallTitle').textContent=W.name;$('#wName').value=W.name;$('#wW').value=W.W||'';$('#wH').value=W.H||'';
+  $('#wallTitle').textContent=W.name;$('#wName').value=W.name;$('#wW').value=W.W||'';$('#wH').value=(sloped(W)?W.HL:W.H)||'';$('#wHR').value=sloped(W)?W.HR:'';$('#wHLab').textContent=sloped(W)?'Altezza a sinistra cm':'Altezza cm';
   const a=areas(W);
   $('#stats').innerHTML=W.W?`<div><b>${m2(a.tot)}</b><span>m² parete</span></div><div><b>${m2(a.ex)}</b><span>m² ingombri</span></div><div class="hl"><b>${m2(a.cov)}</b><span>m² da rivestire</span></div>`:'';
   $('#warn').textContent=(a.ret?`Include ${m2(a.ret)} m² di risvolti laterali degli elementi rivestiti. `:'')+warnings(W).join(' · ');
@@ -355,14 +371,14 @@ $('#editor').addEventListener('change',ev=>{if(ev.target.closest('[data-rel]'))r
   if(ev.target.id==='covEl'){e.cov=ev.target.checked;return commit(e.name+(e.cov?' rivestito':' escluso'))}
   const k=ev.target.dataset.k,v=ev.target.value;if(!k)return;
   if(k==='name'){const n=v.trim().toLowerCase();if(n)e.name=n}else{const f=parseFloat(String(v).replace(',','.'));if(isNaN(f)){hist.pop();return renderAll()}
-    if(k==='dx')e.x=W.W-f-e.w;else if(k==='tp')e.y=W.H-f-e.h;else e[k]=f}
+    if(k==='dx')e.x=W.W-f-e.w;else if(k==='tp')e.y=ceilOver(W,e)-f-e.h;else e[k]=f}
   commit('Aggiornato '+e.name)});
 $('#editor').addEventListener('click',ev=>{if(ev.target.id!=='relGo')return;const W=wall(),e=W.els.find(x=>x.id===W.sel),r=W.els.find(x=>x.id===$('#relE').value),k=$('#relS').value,d=parseFloat(String($('#relD').value).replace(',','.'));
   if(!e||!r)return;if(isNaN(d)){say('Scrivi la distanza in cm','err');return $('#relD').focus()}
   push();placeRel(e,r,k,d);commit(e.name+': '+fmt(d)+' cm '+RELW[k]+' '+r.name+' · sx '+fmt(e.x)+' · terra '+fmt(e.y))});
 $('#editor').addEventListener('click',ev=>{if(ev.target.id!=='delEl')return;const W=wall();push();const e=W.els.find(x=>x.id===W.sel);W.els=W.els.filter(x=>x!==e);W.sel=null;commit(e.name+' eliminato · “annulla” per ripristinare')});
-for(const[id,k]of[['wName','name'],['wW','W'],['wH','H']])$('#'+id).addEventListener('change',ev=>{const W=wall();push();
-  if(k==='name')W.name=ev.target.value.trim()||W.name;else{const f=parseFloat(ev.target.value);if(!isNaN(f))W[k]=f}S.sampleFlag=false;commit('Parete aggiornata')});
+for(const[id,k]of[['wName','name'],['wW','W'],['wH','H'],['wHR','HR']])$('#'+id).addEventListener('change',ev=>{const W=wall();push();
+  if(k==='name')W.name=ev.target.value.trim()||W.name;else{const f=parseFloat(ev.target.value);if(k==='HR')setH(W,hL(W),isNaN(f)?null:f);else if(!isNaN(f)){if(k==='W')W.W=f;else setH(W,f,sloped(W)?W.HR:null)}}S.sampleFlag=false;commit(W.name+': '+sizeTxt(W))});
 $('#wallSel').addEventListener('change',ev=>{S.cur=ev.target.value;save();renderAll();say('Stai lavorando su '+wall().name)});
 $('#addWall').addEventListener('click',()=>{push();const L='ABCDEFGHIJKLMNOPQRSTUVWXYZ'[S.walls.length]||String(S.walls.length+1);
   const w={id:uid(),name:'Parete '+L,W:0,H:0,els:[],sel:null};S.walls.push(w);S.cur=w.id;S.sampleFlag=false;commit('Nuova parete: detta le misure, es. 300x270')});
@@ -383,13 +399,14 @@ $('#addForm').addEventListener('submit',ev=>{ev.preventDefault();const W=wall();
   if(W.els.some(e=>e.name===n)){let k=2;while(W.els.some(e=>e.name===n+k))k++;n+=k}
   const num=id=>{const f=parseFloat(String($(id).value).replace(',','.'));return f>0?f:60},w=num('#aW'),h=num('#aH');
   const fit=(c,size,max)=>size>=max?(max-size)/2:Math.round(Math.max(0,Math.min(max-size,c-size/2)));
-  push();const e={id:uid(),name:n,w,h,x:fit(addPt?addPt.x:W.W/2,w,W.W),y:fit(addPt?addPt.y:W.H/2,h,W.H),d:0,cov:COVER.test(n)};
+  const ax=fit(addPt?addPt.x:W.W/2,w,W.W),atop=ceilOver(W,{x:ax,w});
+  push();const e={id:uid(),name:n,w,h,x:ax,y:fit(addPt?addPt.y:atop/2,h,atop),d:0,cov:COVER.test(n)};
   W.els.push(e);W.sel=e.id;S.sampleFlag=false;$('#addDlg').close();
   commit('Nuovo: '+e.name+' '+fmt(w)+'×'+fmt(h)+' · posizione indicativa, fissala con sx … terra …')});
 const lpStop=()=>{clearTimeout(lpT);lpT=null};
 $('#svg').addEventListener('pointerdown',ev=>{lpStop();if(ev.button||!view)return;const W=wall(),r=$('#svg').getBoundingClientRect();
   const x=(ev.clientX-r.left-view.ox)/view.s,y=W.H-(ev.clientY-r.top-view.oy)/view.s;
-  if(x<0||y<0||x>W.W||y>W.H)return;lpS=[ev.clientX,ev.clientY];
+  if(x<0||y<0||x>W.W||y>hAt(W,x))return;lpS=[ev.clientX,ev.clientY];
   lpT=setTimeout(()=>{lpT=null;lpAt=Date.now();if(navigator.vibrate)try{navigator.vibrate(15)}catch(e){}openAdd({x,y})},450)});
 $('#svg').addEventListener('pointermove',ev=>{if(lpT&&Math.hypot(ev.clientX-lpS[0],ev.clientY-lpS[1])>16)lpStop()});
 for(const t of['pointerup','pointercancel','pointerleave'])$('#svg').addEventListener(t,lpStop);
