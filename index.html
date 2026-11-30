@@ -128,6 +128,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
         <li><code>tv sx 40</code> / <code>tv 40 da sinistra</code>: distanza dal muro sinistro</li>
         <li><code>dx 30</code>: distanza dal muro destro</li>
         <li><code>terra 95</code> / <code>soffitto 20</code>: quota da pavimento o da soffitto</li>
+        <li><code>quadro sx 30 da porta</code>: 30 cm a destra della porta (misura dal bordo di un altro elemento invece che dal muro). Vale anche con <code>dx</code>, <code>terra</code> (sopra) e <code>soffitto</code> (sotto)</li>
         <li><code>centro</code>: centra in orizzontale</li>
         <li><code>larga 120</code>, <code>alta 70</code>, <code>prof 15</code></li>
         <li><code>dente 40x270 dx 0 terra 0 prof 25</code>: tutto in una riga</li>
@@ -163,7 +164,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
 </dialog>
 <script>
 {
-const VERSION='3';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='4';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -205,21 +206,29 @@ function run(raw){
   if(m){const e=findEl(W,m[2]);if(!e)return say('Non trovo “'+m[2]+'”','err');push();e.cov=m[1]==='rivesti';W.sel=e.id;return commit(e.name+(e.cov?': la carta ci passa sopra':': escluso dall’area da rivestire'))}
   let size=null;
   t=t.replace(/(\d+(?:\.\d+)?)\s*(?:x|per|\*|×)\s*(\d+(?:\.\d+)?)/,(a,b,c)=>{size=[parseFloat(b),parseFloat(c)];return ' '});
+  /* "sx 30 da porta": la misura parte dal bordo di un altro elemento invece che dal muro */
+  const refEls=[],refs={};let lastK=null,pend=null;
+  [...W.els].sort((a,b)=>b.name.length-a.name.length).forEach(r=>{
+    const re=new RegExp("(?:^|\\s)(?:dall'\\s*|(?:da|dal|dalla|dallo|dai|dalle)\\s+)(?:(?:il|la|lo)\\s+)?"+r.name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?=\\s|$)');
+    t=t.replace(re,()=>{refEls.push(r);return ' @'+(refEls.length-1)+' '})});
   const tk=t.split(/[\s,;:]+/).filter(Boolean);
   const ops={},used=new Set(),name=[],bad=[];let isWall=false,center=false;
   for(let i=0;i<tk.length;i++){
     const w=tk[i];if(isNum(w))continue;
+    if(w[0]==='@'&&refEls[+w.slice(1)]){const r=refEls[+w.slice(1)];if(lastK)refs[lastK]=r;else pend=r;continue}
     const k=kwOf(w);
     if(k==='c'){center=true;continue}
     if(k){let j=-1,p=i-1;while(p>=0&&STOP.has(tk[p]))p--;
       if(p>=0&&isNum(tk[p])&&!used.has(p))j=p;
       else{let q=i+1;while(q<tk.length&&STOP.has(tk[q]))q++;if(q<tk.length&&isNum(tk[q])&&!used.has(q))j=q}
-      if(j<0){bad.push(w);continue}used.add(j);ops[k]=parseFloat(tk[j]);continue}
+      if(j<0){bad.push(w);continue}used.add(j);ops[k]=parseFloat(tk[j]);lastK=k;if(pend){refs[k]=pend;pend=null}continue}
     if(w==='parete'||w==='muro'){isWall=true;continue}
     if(STOP.has(w))continue;
     name.push(w);
   }
   tk.forEach((w,i)=>{if(isNum(w)&&!used.has(i))bad.push(w)});
+  if(pend)return say('“da '+pend.name+'”: dimmi anche quale distanza, es. sx 30 da '+pend.name,'err');
+  for(const k in refs)if(!RELW[k])return say('“da '+refs[k].name+'” vale solo con sx, dx, terra, soffitto','err');
   if(bad.length)return say('Non capisco “'+bad.join(' ')+'”: aggiungi sx, dx, terra, larga…','err');
   const nm=name.join(' ');
   if(isWall||(!nm&&size)){
@@ -230,6 +239,7 @@ function run(raw){
   let e=nm?findEl(W,nm):W.els.find(x=>x.id===W.sel),created=false;
   if(!e&&!nm)return say('Indica prima un elemento, es. “tv 120x70”','err');
   if(!e&&!W.W)return say('Prima le misure della parete, es. 300x270','err');
+  if(e&&Object.values(refs).includes(e))return say(e.name+' non può prendere le misure da se stesso','err');
   push();
   if(!e){e={id:uid(),name:nm,w:60,h:60,x:0,y:0,d:0,cov:COVER.test(nm)};W.els.push(e);created=true}
   if(size){e.w=size[0];e.h=size[1]}
@@ -238,9 +248,16 @@ function run(raw){
   if(center)e.x=(W.W-e.w)/2;
   if(ops.sx!=null)e.x=ops.sx;if(ops.dx!=null)e.x=W.W-ops.dx-e.w;
   if(ops.fl!=null)e.y=ops.fl;if(ops.tp!=null)e.y=W.H-ops.tp-e.h;
+  let relMsg='';for(const k in refs){placeRel(e,refs[k],k,ops[k]);relMsg+=' · '+fmt(ops[k])+' '+RELW[k]+' '+refs[k].name}
   W.sel=e.id;S.sampleFlag=false;
-  commit((created?'Nuovo: ':'')+e.name+' '+fmt(e.w)+'×'+fmt(e.h)+' · sx '+fmt(e.x)+' · dx '+fmt(W.W-e.x-e.w)+' · terra '+fmt(e.y));
+  commit((created?'Nuovo: ':'')+e.name+' '+fmt(e.w)+'×'+fmt(e.h)+' · sx '+fmt(e.x)+' · dx '+fmt(W.W-e.x-e.w)+' · terra '+fmt(e.y)+relMsg);
 }
+/* posizione rispetto a un altro elemento: k = lato di e da cui si misura */
+const RELW={sx:'a destra di',dx:'a sinistra di',fl:'sopra',tp:'sotto'};
+function placeRel(e,r,k,d){if(k==='sx')e.x=r.x+r.w+d;else if(k==='dx')e.x=r.x-d-e.w;else if(k==='fl')e.y=r.y+r.h+d;else if(k==='tp')e.y=r.y-d-e.h}
+function relUI(W,e){const o=W.els.filter(x=>x!==e).sort((a,b)=>a.x-b.x);if(!o.length)return'';
+  const near=o.reduce((a,b)=>Math.abs(b.x+b.w/2-e.x-e.w/2)<Math.abs(a.x+a.w/2-e.x-e.w/2)?b:a),side=near.x+near.w/2<=e.x+e.w/2?'sx':'dx';
+  return `<div data-rel><p class="note" style="margin-bottom:6px">Distanza da un altro elemento (invece che dal muro)</p><div class="grid"><label>Distanza cm<input type="number" inputmode="decimal" step="any" id="relD"></label><label>Posizione<select id="relS">${Object.keys(RELW).map(k=>`<option value="${k}"${k===side?' selected':''}>${RELW[k]}</option>`).join('')}</select></label><label>Elemento<select id="relE">${o.map(x=>`<option value="${esc(x.id)}"${x===near?' selected':''}>${esc(x.name)}</option>`).join('')}</select></label></div><div class="row" style="margin-top:10px"><button type="button" id="relGo">Applica</button></div></div>`}
 function warnings(W){const out=[];if(!W.W)return out;
   for(const e of W.els){const o=Math.max(-e.x,-e.y,e.x+e.w-W.W,e.y+e.h-W.H);if(o>0.05)out.push('attenzione: '+e.name+' esce dalla parete di '+fmt(o)+' cm')}
   return out}
@@ -322,6 +339,7 @@ function renderAll(){
   $('#editor').innerHTML=e?`<div class="card"><h2>${esc(e.name)}<button id="delEl">Elimina</button></h2><div class="grid">
     ${[['name','Nome','text',e.name],['w','Larghezza',0,e.w],['h','Altezza',0,e.h],['x','Da sinistra',0,e.x],['dx','Da destra',0,W.W-e.x-e.w],['y','Da terra',0,e.y],['tp','Dal soffitto',0,W.H-e.y-e.h],['d','Profondità',0,e.d||0]]
      .map(([k,l,ty,v])=>`<label>${l}${ty?'':' cm'}<input data-k="${k}" type="${ty||'number'}" ${ty?'':'inputmode="decimal" step="any"'} value="${ty?esc(v):+(+v).toFixed(1)}"></label>`).join('')}</div>
+    ${relUI(W,e)}
     <label class="chk"><input type="checkbox" id="covEl"${e.cov?' checked':''}> La carta ci passa sopra (dente, pilastro)</label></div>`:'';
   $('#wallTitle').textContent=W.name;$('#wName').value=W.name;$('#wW').value=W.W||'';$('#wH').value=W.H||'';
   const a=areas(W);
@@ -333,12 +351,15 @@ function renderAll(){
 }
 $('#els').addEventListener('click',ev=>{if(ev.target.closest('[data-add]'))return openAdd(null);const b=ev.target.closest('[data-sel]');if(!b)return;const W=wall();W.sel=W.sel===b.dataset.sel?null:b.dataset.sel;save();renderAll()});
 $('#svg').addEventListener('click',ev=>{if(Date.now()-lpAt<800)return;const g=ev.target.closest('[data-id]');const W=wall();W.sel=g?g.dataset.id:null;save();renderAll();if(g)say('Selezionato: '+(W.els.find(x=>x.id===W.sel)||{}).name+' — ora i comandi senza nome valgono per lui')});
-$('#editor').addEventListener('change',ev=>{const W=wall(),e=W.els.find(x=>x.id===W.sel);if(!e)return;push();
+$('#editor').addEventListener('change',ev=>{if(ev.target.closest('[data-rel]'))return;const W=wall(),e=W.els.find(x=>x.id===W.sel);if(!e)return;push();
   if(ev.target.id==='covEl'){e.cov=ev.target.checked;return commit(e.name+(e.cov?' rivestito':' escluso'))}
   const k=ev.target.dataset.k,v=ev.target.value;if(!k)return;
   if(k==='name'){const n=v.trim().toLowerCase();if(n)e.name=n}else{const f=parseFloat(String(v).replace(',','.'));if(isNaN(f)){hist.pop();return renderAll()}
     if(k==='dx')e.x=W.W-f-e.w;else if(k==='tp')e.y=W.H-f-e.h;else e[k]=f}
   commit('Aggiornato '+e.name)});
+$('#editor').addEventListener('click',ev=>{if(ev.target.id!=='relGo')return;const W=wall(),e=W.els.find(x=>x.id===W.sel),r=W.els.find(x=>x.id===$('#relE').value),k=$('#relS').value,d=parseFloat(String($('#relD').value).replace(',','.'));
+  if(!e||!r)return;if(isNaN(d)){say('Scrivi la distanza in cm','err');return $('#relD').focus()}
+  push();placeRel(e,r,k,d);commit(e.name+': '+fmt(d)+' cm '+RELW[k]+' '+r.name+' · sx '+fmt(e.x)+' · terra '+fmt(e.y))});
 $('#editor').addEventListener('click',ev=>{if(ev.target.id!=='delEl')return;const W=wall();push();const e=W.els.find(x=>x.id===W.sel);W.els=W.els.filter(x=>x!==e);W.sel=null;commit(e.name+' eliminato · “annulla” per ripristinare')});
 for(const[id,k]of[['wName','name'],['wW','W'],['wH','H']])$('#'+id).addEventListener('change',ev=>{const W=wall();push();
   if(k==='name')W.name=ev.target.value.trim()||W.name;else{const f=parseFloat(ev.target.value);if(!isNaN(f))W[k]=f}S.sampleFlag=false;commit('Parete aggiornata')});
@@ -352,7 +373,7 @@ let addPt=null,lpAt=0,lpT=null,lpS=null;
 $('#addChips').innerHTML=['quadro','tv','mobile','porta','finestra','presa','dente'].map(n=>`<button type="button" class="chip" data-n="${n}">${n}</button>`).join('');
 function openAdd(pt){const W=wall();if(!W.W||!W.H)return say('Prima le misure della parete, es. 300x270','err');
   addPt=pt;$('#aName').value='';$('#aW').value='';$('#aH').value='';
-  $('#aNote').textContent=pt?`Centrato dove hai toccato: circa ${fmt(Math.round(pt.x))} da sinistra, ${fmt(Math.round(pt.y))} da terra. Poi fissi la posizione esatta con sx / terra.`:'Parte centrato sulla parete. Poi fissi la posizione con sx / terra.';
+  $('#aNote').textContent=pt?`Centrato dove hai toccato: circa ${fmt(Math.round(pt.x))} da sinistra, ${fmt(Math.round(pt.y))} da terra. Poi fissi la posizione esatta dalla scheda o con sx / terra.`:'Parte centrato sulla parete. Poi fissi la posizione dalla scheda o con sx / terra.';
   $('#addDlg').showModal()}
 $('#addChips').addEventListener('click',ev=>{const b=ev.target.closest('[data-n]');if(!b)return;$('#aName').value=b.dataset.n;$('#aW').focus()});
 $('#aCancel').addEventListener('click',()=>$('#addDlg').close());
