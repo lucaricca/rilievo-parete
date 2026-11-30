@@ -39,7 +39,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 main{display:grid;grid-template-columns:minmax(0,1fr)}
 .fig{position:relative;height:clamp(320px,56vh,640px);background-color:var(--bg);
 background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:20px 20px;border-bottom:1px solid var(--line)}
-.fig>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .side{padding:16px max(4vw,14px);display:grid;gap:18px;align-content:start}
 .note{font-size:13px;color:var(--mute);margin:0}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -70,6 +70,10 @@ textarea{width:100%;min-height:120px;font:12px/1.4 monospace;background:var(--bg
 .quick button{flex:none;min-height:36px;padding:0 12px;border-radius:18px;font-family:"Archivo Narrow",sans-serif;font-size:15px}
 .cmd{display:flex;gap:8px}
 .cmd input{flex:1;font-size:17px}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:16px;width:min(420px,calc(100vw - 28px));margin-top:9vh}
+dialog::backdrop{background:rgb(0 0 0/.4)}
+dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
+.chip.add{border-style:dashed}
 #mic.on{background:var(--acc);border-color:var(--acc);color:#fff}
 @media(min-width:960px){main{grid-template-columns:minmax(0,1.6fr) minmax(340px,1fr)}.fig{height:calc(100vh - 240px);min-height:460px;border-right:1px solid var(--line)}.side{max-height:calc(100vh - 240px);overflow:auto}}
 @media(prefers-reduced-motion:no-preference){#svg .el{transition:opacity .2s}}
@@ -128,6 +132,7 @@ textarea{width:100%;min-height:120px;font:12px/1.4 monospace;background:var(--bg
         <li><code>larga 120</code>, <code>alta 70</code>, <code>prof 15</code></li>
         <li><code>dente 40x270 dx 0 terra 0 prof 25</code>: tutto in una riga</li>
         <li><code>elimina tv</code>, <code>rivesti dente</code>, <code>escludi mobile</code>, <code>annulla</code></li>
+        <li>Tieni premuto sulla parete per aggiungere un elemento in quel punto, oppure usa “+ Aggiungi”.</li>
         <li>Due misure senza nome (<code>300x270</code>) sono sempre la parete. Gli altri comandi senza nome valgono per l’elemento selezionato. Si accettano anche metri: <code>1,20 m</code>.</li>
       </ul>
     </details>
@@ -143,6 +148,19 @@ textarea{width:100%;min-height:120px;font:12px/1.4 monospace;background:var(--bg
     <button class="pri" type="submit">Invia</button>
   </form>
 </div>
+<dialog id="addDlg" aria-labelledby="addTitle">
+  <form id="addForm" method="dialog">
+    <h2 id="addTitle">Aggiungi elemento</h2>
+    <div class="chips" id="addChips"></div>
+    <div class="grid">
+      <label>Nome<input type="text" id="aName" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"></label>
+      <label>Larghezza cm<input type="number" inputmode="decimal" step="any" id="aW" placeholder="60"></label>
+      <label>Altezza cm<input type="number" inputmode="decimal" step="any" id="aH" placeholder="60"></label>
+    </div>
+    <p class="note" id="aNote"></p>
+    <div class="row"><button class="pri" type="submit">Aggiungi</button><button type="button" id="aCancel">Annulla</button></div>
+  </form>
+</dialog>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -266,17 +284,18 @@ function build(W,o){
       +(n>1?txt(cx,Y(W.H)-8-(ci%2)*F,e.name.slice(0,5),col,'middle',0,F*0.8):'')+'</g>';
   });
   gDim+=dimH(0,W.W,Y(W.H)-G*1.1,c.ink)+dimV(0,W.H,X(0)-G*1.1,c.ink);
-  return{gCov,gWall,gEl,gDim,w:W.W*s+padL+padR,h:W.H*s+padT+padB,s};
+  return{gCov,gWall,gEl,gDim,w:W.W*s+padL+padR,h:W.H*s+padT+padB,s,ox,oy};
 }
 const cprobe=document.createElement('i');cprobe.style.display='none';document.body.appendChild(cprobe);
 function col(v){cprobe.style.color=`var(${v})`;return getComputedStyle(cprobe).color}
 function liveColors(){return{ink:col('--ink'),acc:col('--acc'),mute:col('--mute'),el:col('--el'),cov:col('--cov')}}
-function draw(){
+let view=null;
+function draw(){view=null;
   const svg=$('#svg'),cw=$('#fig').clientWidth,ch=$('#fig').clientHeight,W=wall();
   svg.setAttribute('viewBox',`0 0 ${cw} ${ch}`);
   if(!W.W||!W.H){svg.innerHTML=`<text x="${cw/2}" y="${ch/2}" text-anchor="middle" fill="${col('--mute')}" font-size="17" font-family="Archivo, sans-serif">Detta le misure della parete, es. 300x270</text>`;return}
   const b=build(W,{live:true,cw,ch,font:cw<520?11:12.5,gap:cw<520?19:23,pad:10,c:liveColors()});
-  svg.innerHTML=b.gCov+b.gWall+b.gEl+b.gDim;
+  svg.innerHTML=b.gCov+b.gWall+b.gEl+b.gDim;view={s:b.s,ox:b.ox,oy:b.oy};
 }
 function exportSvg(){
   const W=wall();if(!W.W)return null;
@@ -297,7 +316,7 @@ function renderAll(){
   const W=wall();
   $('#wallSel').innerHTML=S.walls.map(w=>`<option value="${esc(w.id)}"${w.id===W.id?' selected':''}>${esc(w.name)}</option>`).join('');
   $('#sampleNote').hidden=!S.sampleFlag;
-  $('#els').innerHTML=W.els.map(e=>`<button class="chip${e.id===W.sel?' on':''}" data-sel="${esc(e.id)}">${esc(e.name)}</button>`).join('')||'<p class="note">Nessun elemento. Scrivi per esempio <code>tv 120x70</code>.</p>';
+  $('#els').innerHTML=(W.els.map(e=>`<button class="chip${e.id===W.sel?' on':''}" data-sel="${esc(e.id)}">${esc(e.name)}</button>`).join('')||'<p class="note">Nessun elemento. Scrivi per esempio <code>tv 120x70</code> o tieni premuto sulla parete.</p>')+(W.W?'<button class="chip add" data-add>+ Aggiungi</button>':'');
   const e=W.els.find(x=>x.id===W.sel);
   $('#editor').innerHTML=e?`<div class="card"><h2>${esc(e.name)}<button id="delEl">Elimina</button></h2><div class="grid">
     ${[['name','Nome','text',e.name],['w','Larghezza',0,e.w],['h','Altezza',0,e.h],['x','Da sinistra',0,e.x],['dx','Da destra',0,W.W-e.x-e.w],['y','Da terra',0,e.y],['tp','Dal soffitto',0,W.H-e.y-e.h],['d','Profondità',0,e.d||0]]
@@ -311,8 +330,8 @@ function renderAll(){
   $('#out').innerHTML='';
   draw();
 }
-$('#els').addEventListener('click',ev=>{const b=ev.target.closest('[data-sel]');if(!b)return;const W=wall();W.sel=W.sel===b.dataset.sel?null:b.dataset.sel;save();renderAll()});
-$('#svg').addEventListener('click',ev=>{const g=ev.target.closest('[data-id]');const W=wall();W.sel=g?g.dataset.id:null;save();renderAll();if(g)say('Selezionato: '+(W.els.find(x=>x.id===W.sel)||{}).name+' — ora i comandi senza nome valgono per lui')});
+$('#els').addEventListener('click',ev=>{if(ev.target.closest('[data-add]'))return openAdd(null);const b=ev.target.closest('[data-sel]');if(!b)return;const W=wall();W.sel=W.sel===b.dataset.sel?null:b.dataset.sel;save();renderAll()});
+$('#svg').addEventListener('click',ev=>{if(Date.now()-lpAt<800)return;const g=ev.target.closest('[data-id]');const W=wall();W.sel=g?g.dataset.id:null;save();renderAll();if(g)say('Selezionato: '+(W.els.find(x=>x.id===W.sel)||{}).name+' — ora i comandi senza nome valgono per lui')});
 $('#editor').addEventListener('change',ev=>{const W=wall(),e=W.els.find(x=>x.id===W.sel);if(!e)return;push();
   if(ev.target.id==='covEl'){e.cov=ev.target.checked;return commit(e.name+(e.cov?' rivestito':' escluso'))}
   const k=ev.target.dataset.k,v=ev.target.value;if(!k)return;
@@ -326,6 +345,33 @@ $('#wallSel').addEventListener('change',ev=>{S.cur=ev.target.value;save();render
 $('#addWall').addEventListener('click',()=>{push();const L='ABCDEFGHIJKLMNOPQRSTUVWXYZ'[S.walls.length]||String(S.walls.length+1);
   const w={id:uid(),name:'Parete '+L,W:0,H:0,els:[],sel:null};S.walls.push(w);S.cur=w.id;S.sampleFlag=false;commit('Nuova parete: detta le misure, es. 300x270')});
 $('#reset').addEventListener('click',()=>{push();S={cur:'a',sampleFlag:false,walls:[{id:'a',name:'Parete A',W:0,H:0,els:[],sel:null}]};photos={};try{localStorage.removeItem('rilievo-foto-v1')}catch(e){}commit('Nuovo rilievo. “annulla” per tornare indietro');$('#cmd').focus()});
+
+/* ---------- aggiungi: pressione lunga sulla parete o "+ Aggiungi" ---------- */
+let addPt=null,lpAt=0,lpT=null,lpS=null;
+$('#addChips').innerHTML=['quadro','tv','mobile','porta','finestra','presa','dente'].map(n=>`<button type="button" class="chip" data-n="${n}">${n}</button>`).join('');
+function openAdd(pt){const W=wall();if(!W.W||!W.H)return say('Prima le misure della parete, es. 300x270','err');
+  addPt=pt;$('#aName').value='';$('#aW').value='';$('#aH').value='';
+  $('#aNote').textContent=pt?`Centrato dove hai toccato: circa ${fmt(Math.round(pt.x))} da sinistra, ${fmt(Math.round(pt.y))} da terra. Poi fissi la posizione esatta con sx / terra.`:'Parte centrato sulla parete. Poi fissi la posizione con sx / terra.';
+  $('#addDlg').showModal()}
+$('#addChips').addEventListener('click',ev=>{const b=ev.target.closest('[data-n]');if(!b)return;$('#aName').value=b.dataset.n;$('#aW').focus()});
+$('#aCancel').addEventListener('click',()=>$('#addDlg').close());
+$('#addForm').addEventListener('submit',ev=>{ev.preventDefault();const W=wall();
+  let n=$('#aName').value.trim().toLowerCase().replace(/\s+/g,' ');
+  if(!n){$('#aNote').textContent='Scrivi un nome o scegline uno qui sopra.';return $('#aName').focus()}
+  if(W.els.some(e=>e.name===n)){let k=2;while(W.els.some(e=>e.name===n+k))k++;n+=k}
+  const num=id=>{const f=parseFloat(String($(id).value).replace(',','.'));return f>0?f:60},w=num('#aW'),h=num('#aH');
+  const fit=(c,size,max)=>size>=max?(max-size)/2:Math.round(Math.max(0,Math.min(max-size,c-size/2)));
+  push();const e={id:uid(),name:n,w,h,x:fit(addPt?addPt.x:W.W/2,w,W.W),y:fit(addPt?addPt.y:W.H/2,h,W.H),d:0,cov:COVER.test(n)};
+  W.els.push(e);W.sel=e.id;S.sampleFlag=false;$('#addDlg').close();
+  commit('Nuovo: '+e.name+' '+fmt(w)+'×'+fmt(h)+' · posizione indicativa, fissala con sx … terra …')});
+const lpStop=()=>{clearTimeout(lpT);lpT=null};
+$('#svg').addEventListener('pointerdown',ev=>{lpStop();if(ev.button||!view)return;const W=wall(),r=$('#svg').getBoundingClientRect();
+  const x=(ev.clientX-r.left-view.ox)/view.s,y=W.H-(ev.clientY-r.top-view.oy)/view.s;
+  if(x<0||y<0||x>W.W||y>W.H)return;lpS=[ev.clientX,ev.clientY];
+  lpT=setTimeout(()=>{lpT=null;lpAt=Date.now();if(navigator.vibrate)try{navigator.vibrate(15)}catch(e){}openAdd({x,y})},500)});
+$('#svg').addEventListener('pointermove',ev=>{if(lpT&&Math.hypot(ev.clientX-lpS[0],ev.clientY-lpS[1])>10)lpStop()});
+for(const t of['pointerup','pointercancel','pointerleave'])$('#svg').addEventListener(t,lpStop);
+$('#svg').addEventListener('contextmenu',ev=>ev.preventDefault());
 
 /* ---------- command bar ---------- */
 const Q=['x','sx','dx','terra','soffitto','centro','larga','alta','prof','annulla'];
