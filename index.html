@@ -136,7 +136,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
         <li>Due misure senza nome (<code>300x270</code>) sono sempre la parete. Gli altri comandi senza nome valgono per l’elemento selezionato. Si accettano anche metri: <code>1,20 m</code>.</li>
       </ul>
     </details>
-    <div class="row"><button id="reset">Nuovo rilievo</button></div>
+    <div class="row"><button id="reset">Nuovo rilievo</button><p class="note" id="ver" style="margin-left:auto"></p></div>
   </div>
 </main>
 <div class="bar">
@@ -163,6 +163,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
 </dialog>
 <script>
 {
+const VERSION='3';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -368,8 +369,8 @@ const lpStop=()=>{clearTimeout(lpT);lpT=null};
 $('#svg').addEventListener('pointerdown',ev=>{lpStop();if(ev.button||!view)return;const W=wall(),r=$('#svg').getBoundingClientRect();
   const x=(ev.clientX-r.left-view.ox)/view.s,y=W.H-(ev.clientY-r.top-view.oy)/view.s;
   if(x<0||y<0||x>W.W||y>W.H)return;lpS=[ev.clientX,ev.clientY];
-  lpT=setTimeout(()=>{lpT=null;lpAt=Date.now();if(navigator.vibrate)try{navigator.vibrate(15)}catch(e){}openAdd({x,y})},500)});
-$('#svg').addEventListener('pointermove',ev=>{if(lpT&&Math.hypot(ev.clientX-lpS[0],ev.clientY-lpS[1])>10)lpStop()});
+  lpT=setTimeout(()=>{lpT=null;lpAt=Date.now();if(navigator.vibrate)try{navigator.vibrate(15)}catch(e){}openAdd({x,y})},450)});
+$('#svg').addEventListener('pointermove',ev=>{if(lpT&&Math.hypot(ev.clientX-lpS[0],ev.clientY-lpS[1])>16)lpStop()});
 for(const t of['pointerup','pointercancel','pointerleave'])$('#svg').addEventListener(t,lpStop);
 $('#svg').addEventListener('contextmenu',ev=>ev.preventDefault());
 
@@ -425,6 +426,7 @@ if(window.claude&&claude.use){
 const ro=new ResizeObserver(()=>draw());ro.observe($('#fig'));
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw);
 new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+$('#ver').textContent='versione '+VERSION;
 renderAll();
 say(S.sampleFlag?'Esempio caricato. Prova: tv sx 40':'Rilievo ripreso da dove eri rimasto');
 }

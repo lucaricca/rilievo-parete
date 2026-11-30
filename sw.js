@@ -1,6 +1,7 @@
 /* Rilievo parete — service worker.
-   Strategia: risposta immediata dalla cache (anche offline) e aggiornamento in background.
-   Una nuova versione pubblicata arriva quindi alla seconda apertura dell'app. */
+   Pagina dell'app: prima la rete (cosi' una versione nuova si vede subito), con la copia
+   in cache se la rete manca o non risponde entro 2 secondi.
+   Icone, manifest e font: risposta dalla cache e aggiornamento in background. */
 const CACHE = 'rilievo-v1';
 const SHELL = ['./', './index.html', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
@@ -22,12 +23,26 @@ self.addEventListener('fetch', ev => {
   const url = new URL(req.url);
   const same = url.origin === self.location.origin;
   if (!same && !FONT_HOSTS.includes(url.hostname)) return;
+  if (req.mode === 'navigate' && same) {
+    ev.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 2000);
+      try {
+        const res = await fetch(req.url, { cache: 'no-cache', signal: ctl.signal });
+        if (!res.ok) throw new Error('http ' + res.status);
+        await cache.put('./index.html', res.clone());
+        return res;
+      } catch (e) {
+        return (await cache.match('./index.html')) || fetch(req);
+      } finally { clearTimeout(timer); }
+    })());
+    return;
+  }
   ev.respondWith(caches.open(CACHE).then(async cache => {
-    // le navigazioni rispondono sempre con la pagina dell'app
-    const key = req.mode === 'navigate' ? './index.html' : req;
-    const hit = await cache.match(key);
+    const hit = await cache.match(req);
     const net = fetch(req).then(res => {
-      if (res && (res.ok || res.type === 'opaque')) cache.put(key, res.clone());
+      if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone());
       return res;
     });
     if (hit) { ev.waitUntil(net.catch(() => {})); return hit; }
