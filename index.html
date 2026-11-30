@@ -42,7 +42,7 @@ input[type=number],.side select{font-size:20px;font-weight:300}
 select{padding-right:4px}
 header select{border-bottom-color:var(--line);font-weight:500}
 button{min-height:44px;padding:0 14px;border-radius:0;border:1px solid var(--grid2);background:transparent;cursor:pointer;font-weight:500}
-header button{border-color:var(--line)}
+header button{border-color:var(--line)}#delWall{padding:0;width:40px;display:grid;place-items:center;align-self:stretch;min-height:40px}
 button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
 button:disabled{opacity:.3;cursor:default}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
@@ -102,6 +102,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 <header>
   <h1>Rilievo<i></i><button type="button" id="projBtn" aria-label="Progetto: nome ed elenco"></button></h1>
   <select id="wallSel" aria-label="Parete"></select>
+  <button type="button" id="delWall" aria-label="Elimina"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M4 7h16M10 7V4h4v3M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg></button>
   <button id="addWall">+ Nuovo</button>
   <button id="contBtn" hidden aria-pressed="false">Tutte in fila</button>
 </header>
@@ -227,7 +228,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='19';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='20';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -702,9 +703,15 @@ for(const[id,k]of[['wName','name'],['wW','W'],['wH','H'],['wHR','HR']])$('#'+id)
   S.sampleFlag=false;commit(W.name+': '+sizeTxt(W))});
 $('#wallSel').addEventListener('change',ev=>{cont=false;S.cur=ev.target.value;save();renderAll();say('Stai lavorando su '+wall().name)});
 $('#addWall').addEventListener('click',()=>$('#newDlg').showModal());
+/* cestino accanto al selettore: elimina la parete o la pianta aperta; con «annulla» torna */
+$('#delWall').addEventListener('click',()=>{const W=wall(),full=isPlan(W)?W.sides.length||W.ops.length||W.labels.length:W.W||W.els.length||photos[W.id];
+  if(full&&!confirm('Eliminare «'+W.name+'» con le sue misure?'))return;
+  push();const i=S.walls.indexOf(W);S.walls=S.walls.filter(x=>x!==W);
+  if(!S.walls.length)S.walls=[{id:uid(),name:'Parete A',W:0,H:0,els:[],sel:null}];
+  S.cur=S.walls[Math.min(i,S.walls.length-1)].id;S.sampleFlag=false;commit(W.name+' eliminata · “annulla” per ripristinare')});
 $('#newDlg').addEventListener('click',ev=>{const b=ev.target.closest('[data-new]');if(!b)return;$('#newDlg').close();const k=b.dataset.new;if(!k)return;cont=false;push();
-  const nw=S.walls.filter(w=>!isPlan(w)).length,np=S.walls.filter(isPlan).length,cur=wall();
-  const w=k==='plan'?{id:uid(),kind:'plan',name:'Pianta '+(np+1),W:0,H:0,els:[],sel:null,sides:[],ops:[],labels:[]}:{id:uid(),name:'Parete '+('ABCDEFGHIJKLMNOPQRSTUVWXYZ'[nw]||String(nw+1)),W:0,H:0,els:[],sel:null};
+  const used=new Set(S.walls.map(w=>w.name)),free=f=>{for(let i=0;;i++)if(!used.has(f(i)))return f(i)},cur=wall();
+  const w=k==='plan'?{id:uid(),kind:'plan',name:free(i=>'Pianta '+(i+1)),W:0,H:0,els:[],sel:null,sides:[],ops:[],labels:[]}:{id:uid(),name:free(i=>'Parete '+('ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i]||String(i+1))),W:0,H:0,els:[],sel:null};
   if(k==='plan'&&!isPlan(cur)&&!cur.W&&!cur.els.length&&!photos[cur.id])S.walls=S.walls.filter(x=>x!==cur);/* parete vuota mai usata: la pianta ne prende il posto */
   S.walls.push(w);S.cur=w.id;S.sampleFlag=false;commit(k==='plan'?'Nuova pianta: detta i lati, es. 200 destra 420 destra':'Nuova parete: detta le misure, es. 300x270')});
 $('#planCard').addEventListener('change',ev=>{const P=wall(),e=ev.target;if(!isPlan(P))return;
