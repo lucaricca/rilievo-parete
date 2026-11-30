@@ -179,6 +179,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
         <li><code>dente 40x270 dx 0 terra 0 prof 25</code>: tutto in una riga</li>
         <li><code>finestra 120x140 prof 30</code>: lo spessore (imbotte) di finestre, nicchie e rientranze si somma all’area: fianchi + lato sopra. Per gli altri elementi, o per cambiare i lati (fianchi, sopra, sotto), usa le spunte nella scheda o <code>imbotte porta</code> / <code>senza imbotte finestra</code></li>
         <li><code>elimina tv</code>, <code>rivesti dente</code>, <code>escludi mobile</code>, <code>annulla</code></li>
+        <li><code>nome parete finestra</code>: cambia il nome della parete aperta (anche dal campo «Nome» nella scheda della parete).</li>
         <li>Con almeno due pareti misurate compare in alto “Tutte in fila”: le pareti una dopo l’altra, come lo sviluppo della stanza. Tocca una parete per aprirla; “Cambia ordine” sposta una parete a sinistra o a destra; l’SVG e “Copia misure” le comprendono tutte</li>
         <li>Pianta dall’alto: “+” in alto → “Pianta”. Detta i lati uno dopo l’altro, lunghezza e svolta: <code>200 destra 420 destra 100 sinistra</code>. <code>chiudi</code> aggiunge l’ultimo lato se ne manca uno solo. <code>lato 2 350</code> corregge un lato, <code>togli lato</code> elimina l’ultimo. Porte e finestre: <code>porta 80 lato 2 sx 30</code> (sinistra e destra guardando il muro da dentro la stanza), oppure tieni premuto su un muro del disegno e poi fissa la distanza dalla scheda. <code>testo cucina</code> aggiunge una scritta, <code>nome soggiorno</code> dà il nome alla stanza</li>
         <li>Tieni premuto sulla parete per aggiungere un elemento in quel punto, oppure usa “+ Aggiungi”.</li>
@@ -228,7 +229,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='23';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='24';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -293,6 +294,8 @@ function run(raw){
   if(isPlan(wall()))return runPlan(wall(),raw);
   const W=wall();let t=norm(raw.trim());if(!t)return;
   if(/^(annulla|undo|indietro)$/.test(t))return undo();
+  {const mn=raw.trim().match(/^(?:nome|rinomina|chiama(?:la)?)\s+(\S.*)$/i);/* nome della parete: «nome parete finestra» */
+    if(mn){const n=mn[1].trim().replace(/^./,c=>c.toUpperCase());if(S.walls.some(w=>w!==W&&w.name.toLowerCase()===n.toLowerCase()))return say('C’è già «'+n+'»: scegli un altro nome','err');push();W.name=n;return commit('Ora si chiama '+n)}}
   {const mc=t.match(/^(?:elimina|cancella|togli|rimuovi|senza)\s+(?:colmo|colmi)(?:\s+(\d+))?$/);if(mc){const P=pts(W);if(!P.length)return say('Questa parete non ha colmi','err');
     if(mc[1]&&!P[mc[1]-1])return say('Non trovo il colmo '+mc[1]+': ce ne sono '+P.length,'err');push();if(mc[1]){P.splice(mc[1]-1,1);W.pts=P}else delete W.pts;fixH(W);return commit(W.name+': '+sizeTxt(W))}}
   let m=t.match(/^(elimina|cancella|togli|rimuovi)\s+(.+)$/);
