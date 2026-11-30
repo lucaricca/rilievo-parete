@@ -34,6 +34,8 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;background:linear-grad
 header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:14px max(5vw,16px) 10px}
 h1{font-size:15px;margin:0 auto 0 0;font-weight:500;letter-spacing:.02em;display:flex;align-items:center;gap:12px}
 h1 i{width:26px;height:1px;background:var(--ink);opacity:.7}
+#projBtn{border:0;border-bottom:1px solid var(--line);padding:0 2px;font-size:15px;font-weight:600;letter-spacing:.02em;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#projBtn.none{font-weight:400;color:var(--mute)}
+#prList button[data-popen]{flex:1;text-align:left;padding:7px 12px;line-height:1.3;border-color:var(--line)}
 select,input,button{font:inherit;font-size:16px;color:inherit}
 select,input[type=text],input[type=number]{background:transparent;border:0;border-bottom:1px solid var(--grid2);border-radius:0;padding:6px 0;min-height:44px}
 input[type=number],.side select{font-size:20px;font-weight:300}
@@ -98,7 +100,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </head>
 <body>
 <header>
-  <h1>Rilievo<i></i>parete</h1>
+  <h1>Rilievo<i></i><button type="button" id="projBtn" aria-label="Progetto: nome ed elenco"></button></h1>
   <select id="wallSel" aria-label="Parete"></select>
   <button id="addWall">+ Nuovo</button>
   <button id="contBtn" hidden aria-pressed="false">Tutte in fila</button>
@@ -106,7 +108,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 <main>
   <div class="fig" id="fig"><svg id="svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Prospetto della parete"></svg></div>
   <div class="side">
-    <p class="note" id="sampleNote">Rilievo di esempio: parete con TV e mobile basso. Prova a scrivere <code>tv sx 40</code> qui sotto, oppure premi “Nuovo rilievo”.</p>
+    <p class="note" id="sampleNote">Rilievo di esempio: parete con TV e mobile basso. Prova a scrivere <code>tv sx 40</code> qui sotto, oppure premi “Nuovo progetto”.</p>
     <div class="chips" id="els"></div>
     <div id="editor"></div>
     <div class="card" id="planCard" hidden>
@@ -181,7 +183,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
         <li>Due misure senza nome (<code>300x270</code>) sono sempre la parete. Gli altri comandi senza nome valgono per l’elemento selezionato. Si accettano anche metri: <code>1,20 m</code>.</li>
       </ul>
     </details>
-    <div class="row"><button id="reset">Nuovo rilievo</button><p class="note" id="ver" style="margin-left:auto"></p></div>
+    <div class="row"><button id="reset">Nuovo progetto</button><p class="note" id="ver" style="margin-left:auto"></p></div>
   </div>
 </main>
 <div class="bar">
@@ -193,6 +195,15 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
     <button class="pri" type="submit">Invia</button>
   </form>
 </div>
+<dialog id="projDlg" aria-labelledby="projTitle">
+  <form method="dialog">
+    <h2 id="projTitle">Progetto</h2>
+    <label>Nome di questo progetto<input type="text" id="prName" autocomplete="off" enterkeyhint="done" placeholder="es. Casa Rivi"></label>
+    <p class="note">Il nome compare nei file esportati. Il progetto resta salvato su questo telefono anche se non lo esporti.</p>
+    <div id="prList" style="display:grid;gap:8px"></div>
+    <div class="row"><button type="button" id="prNew">Nuovo progetto</button><button type="button" class="pri" id="prClose" style="margin-left:auto">Fatto</button></div>
+  </form>
+</dialog>
 <dialog id="newDlg" aria-labelledby="newTitle">
   <form method="dialog">
     <h2 id="newTitle">Che cosa rilevi?</h2>
@@ -215,7 +226,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='17';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='18';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -253,11 +264,17 @@ function fixH(W){const l=hL(W),r=hR(W),P=pts(W);if(P.length)W.pts=P;else delete 
 const pkErr=W=>'Il colmo deve stare dentro la parete: tra 0 e '+fmt(W.W)+' cm da sinistra';
 function setH(W,l,r){W.HL=l;W.HR=r??l;fixH(W)}
 const sizeTxt=W=>{const P=pts(W);return fmt(W.W)+' × '+(P.length?[hL(W),...P.map(p=>p.h),hR(W)].map(fmt).join(' / ')+' cm (altezze: sx / '+P.map(p=>'colmo a '+fmt(p.x)).join(' / ')+' / dx)':sloped(W)?fmt(hL(W))+' / '+fmt(hR(W))+' cm (spiovente: altezza sx / dx)':fmt(W.H)+' cm')};
-const save=()=>{try{localStorage.setItem('rilievo-v1',JSON.stringify(S))}catch(e){}};
+/* progetti: quello aperto è S (chiave rilievo-v1, come sempre) con in più pid e name; l'elenco di tutti sta in rilievo-progetti-v1 = {pid: copia di S + ts}.
+   Un progetto senza nome e senza misure non viene tenuto in elenco. */
+let lib={};try{lib=JSON.parse(localStorage.getItem('rilievo-progetti-v1'))||{}}catch(e){lib={}}
+if(!S.pid)S.pid=uid();
+const projEmpty=P=>!P.name&&(P.sampleFlag||!P.walls.some(w=>w.W||(w.els&&w.els.length)||(w.sides&&w.sides.length)));
+const pj=()=>S.name?S.name+' · ':'',slug=s=>String(s).toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+const save=()=>{try{localStorage.setItem('rilievo-v1',JSON.stringify(S));if(projEmpty(S))delete lib[S.pid];else lib[S.pid]={...S,ts:Date.now()};localStorage.setItem('rilievo-progetti-v1',JSON.stringify(lib))}catch(e){}};
 const push=()=>{hist.push(JSON.stringify(S));if(hist.length>100)hist.shift()};
 function say(t,cls){const m=$('#msg');m.textContent=t;m.className=cls||''}
 function commit(t,cls){save();renderAll();const w=warnings(wall());say(w.length?t+' · '+w[0]:t,w.length?'warn':cls)}
-function undo(){if(!hist.length)return say('Niente da annullare','err');S=JSON.parse(hist.pop());save();renderAll();say('Annullato')}
+function undo(){if(!hist.length)return say('Niente da annullare','err');{const n=S.name,id=S.pid;S=JSON.parse(hist.pop());S.name=n;S.pid=id}save();renderAll();say('Annullato')}
 
 /* ---------- parser ---------- */
 const KW={sx:['sx','sinistra','sin'],dx:['dx','destra'],fl:['terra','pavimento','pav','giu'],tp:['soffitto','sopra','top'],
@@ -470,7 +487,7 @@ function drawPlan(P){const svg=$('#svg'),cw=$('#fig').clientWidth,ch=$('#fig').c
   svg.innerHTML=b.gArea+b.gWall+b.gOp+b.gDim+b.gTxt}
 function exportPlan(P){if(!P.sides.length)return null;
   const g0=planGeo(P),sc=+$('#scale').value,s=1000/Math.max(g0.bw,g0.bh,100),b=buildPlan(P,{live:false,s,font:15,gap:30,pad:24,titleH:70,c:XC});
-  const t1=`${P.name} — pianta, ${P.sides.length} lati`+(g0.closed?` · ${m2(g0.area)} m²`:' · NON CHIUSA'),t2=`scala 1:${sc} · misure interne in cm · perimetro ${fmt(g0.per)} cm`;
+  const t1=`${pj()}${P.name} — pianta, ${P.sides.length} lati`+(g0.closed?` · ${m2(g0.area)} m²`:' · NON CHIUSA'),t2=`scala 1:${sc} · misure interne in cm · perimetro ${fmt(g0.per)} cm`;
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${(b.w/s/sc).toFixed(2)}cm" height="${(b.h/s/sc).toFixed(2)}cm" viewBox="0 0 ${b.w.toFixed(2)} ${b.h.toFixed(2)}">\n`+
   `<g id="Superficie">${b.gArea}</g>\n<g id="Muri">${b.gWall}</g>\n<g id="Aperture">${b.gOp}</g>\n<g id="Quote">${b.gDim}</g>\n<g id="Testi">${b.gTxt}</g>\n`+
   `<g id="Cartiglio"><text x="24" y="40" font-family="Archivo, Arial, sans-serif" font-size="24" font-weight="600" fill="#0b0d10">${esc(t1)}</text><text x="24" y="66" font-family="Archivo, Arial, sans-serif" font-size="15" fill="#4b5158">${esc(t2)}</text></g>\n</svg>`}
@@ -593,7 +610,7 @@ function exportCont(){
   const sc=+$('#scale').value,s=1000/Math.max(...ws.map(w=>w.H)),c=XC;
   const b=buildCont({live:false,s,font:15,gap:30,pad:24,titleH:70,c}),cov=ws.reduce((a,w)=>a+areas(w).cov,0);
   const used={Quote:1,Cartiglio:1},gid=W=>{let n=W.name.normalize('NFD').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_+|_+$/g,'')||'Parete';if(/^\d/.test(n))n='Parete_'+n;let k=n,i=2;while(used[k])k=n+'_'+i++;used[k]=1;return k};
-  const t1=`Sviluppo: ${ws.map(w=>w.name).join(' + ')} — larghezza totale ${fmt(b.tot)} cm`,t2=`scala 1:${sc} · quote in cm · area da rivestire totale ${m2(cov)} m²`;
+  const t1=`${pj()}Sviluppo: ${ws.map(w=>w.name).join(' + ')} — larghezza totale ${fmt(b.tot)} cm`,t2=`scala 1:${sc} · quote in cm · area da rivestire totale ${m2(cov)} m²`;
   const wcm=(b.w/s/sc).toFixed(2),hcm=(b.h/s/sc).toFixed(2);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${wcm}cm" height="${hcm}cm" viewBox="0 0 ${b.w.toFixed(2)} ${b.h.toFixed(2)}">\n`+
   b.parts.map(p=>{const g=gid(p.W);return `<g id="${g}"><g id="${g}_Area_da_rivestire">${p.b.gCov}</g><g id="${g}_Parete">${p.b.gWall}</g><g id="${g}_Ingombri">${cleanEl(p.b.gEl)}</g><g id="${g}_Spessori_rivestiti">${p.b.gRv}</g></g>\n`}).join('')+
@@ -606,7 +623,7 @@ function exportSvg(){
   const W=wall();if(!W.W)return null;
   const sc=+$('#scale').value,s=1000/Math.max(W.W,W.H),c=XC;
   const b=build(W,{live:false,s,font:15,gap:30,pad:24,titleH:70,c}),a=areas(W);
-  const t1=`${W.name} — ${sizeTxt(W)}`,t2=`scala 1:${sc} · quote in cm · area da rivestire ${m2(a.cov)} m²`;
+  const t1=`${pj()}${W.name} — ${sizeTxt(W)}`,t2=`scala 1:${sc} · quote in cm · area da rivestire ${m2(a.cov)} m²`;
   const wcm=(b.w/s/sc).toFixed(2),hcm=(b.h/s/sc).toFixed(2);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${wcm}cm" height="${hcm}cm" viewBox="0 0 ${b.w.toFixed(2)} ${b.h.toFixed(2)}">\n`+
   `<g id="Area_da_rivestire">${b.gCov}</g>\n<g id="Parete">${b.gWall}</g>\n<g id="Ingombri">${b.gEl.replace(/ class="el" data-id="[^"]*"/g,'').replace(/ style="cursor:pointer"/g,'')}</g>\n<g id="Spessori_rivestiti">${b.gRv}</g>\n<g id="Quote">${b.gDim}</g>\n`+
@@ -615,8 +632,8 @@ function exportSvg(){
 function wallTxt(W){const a=areas(W);let t=`${W.name}: ${sizeTxt(W)}\n`;
   for(const e of [...W.els].sort((p,q)=>p.x-q.x))t+=`- ${e.name}: ${fmt(e.w)}×${fmt(e.h)}${e.d?' prof '+fmt(e.d):''} · da sx ${fmt(e.x)} · da dx ${fmt(W.W-e.x-e.w)} · da terra ${fmt(e.y)} · dal soffitto ${fmt(ceilOver(W,e)-e.y-e.h)}${e.cov?' (rivestito)':''}${rvArea(W,e)?' · spessore rivestito ('+rvTxt(e)+') '+m2(rvArea(W,e))+' m²':''}\n`;
   return t+`Area da rivestire: ${m2(a.cov)} m²`}
-function summary(){if(!cont)return isPlan(wall())?planTxt(wall()):wallTxt(wall());const ws=contWalls();
-  return ws.map(wallTxt).join('\n\n')+`\n\nSviluppo (${ws.map(w=>w.name).join(' + ')}): larghezza totale ${fmt(ws.reduce((a,w)=>a+w.W,0))} cm\nArea da rivestire totale: ${m2(ws.reduce((a,w)=>a+areas(w).cov,0))} m²`}
+function summary(){const h=S.name?'Progetto: '+S.name+'\n\n':'';if(!cont)return h+(isPlan(wall())?planTxt(wall()):wallTxt(wall()));const ws=contWalls();
+  return h+ws.map(wallTxt).join('\n\n')+`\n\nSviluppo (${ws.map(w=>w.name).join(' + ')}): larghezza totale ${fmt(ws.reduce((a,w)=>a+w.W,0))} cm\nArea da rivestire totale: ${m2(ws.reduce((a,w)=>a+areas(w).cov,0))} m²`}
 
 /* ---------- panel ---------- */
 function renderAll(){
@@ -631,6 +648,7 @@ function renderAll(){
         return reord?`<span class="row" style="flex-wrap:nowrap;gap:4px"><button type="button" class="chip" data-mv="-1" data-w="${esc(w.id)}" aria-label="Sposta ${esc(w.name)} a sinistra"${i?'':' disabled'}>←</button>${o}<button type="button" class="chip" data-mv="1" data-w="${esc(w.id)}" aria-label="Sposta ${esc(w.name)} a destra"${i<cws.length-1?'':' disabled'}>→</button></span>`:o}).join('');
       $('#contStats').innerHTML=`<div><b>${m2(sum('tot'))}</b><span>m² pareti</span></div><div><b>${m2(sum('ex'))}</b><span>m² ingombri</span></div><div class="hl"><b>${m2(sum('cov'))}</b><span>m² da rivestire</span></div>`;
       $('#contNote').textContent=`Larghezza totale ${fmt(cws.reduce((a,w)=>a+w.W,0))} cm. Tocca una parete, nel disegno o qui sopra, per aprirla e modificarla. Sotto ogni parete ci sono le distanze orizzontali dei suoi elementi; le altezze da terra dei singoli elementi si vedono aprendo la parete.`+(skip.length?' Senza misure, non in fila: '+skip.map(w=>w.name).join(', ')+'.':'')+(wr.length?' '+wr.join(' · '):'')}}
+  {const pb=$('#projBtn');pb.textContent=S.name||'senza nome';pb.classList.toggle('none',!S.name);document.title=(S.name?S.name+' · ':'')+'Rilievo parete'}
   $('#wallSel').innerHTML=S.walls.map(w=>`<option value="${esc(w.id)}"${w.id===W.id?' selected':''}>${esc(w.name)}</option>`).join('');
   $('#sampleNote').hidden=!S.sampleFlag||cont;
   $('#els').innerHTML=(W.els.map(e=>`<button class="chip${e.id===W.sel?' on':''}" data-sel="${esc(e.id)}">${esc(e.name)}</button>`).join('')||'<p class="note">Nessun elemento. Scrivi per esempio <code>tv 120x70</code> o tieni premuto sulla parete.</p>')+(W.W?'<button class="chip add" data-add>+ Aggiungi</button>':'');
@@ -693,7 +711,21 @@ $('#planCard').addEventListener('change',ev=>{const P=wall(),e=ev.target;if(!isP
 $('#planCard').addEventListener('click',ev=>{const P=wall(),e=ev.target;if(!isPlan(P))return;
   if(e.dataset.psdel!=null){push();delSide(P,+e.dataset.psdel);return commit('Lato '+(+e.dataset.psdel+1)+' tolto · “annulla” per ripristinare'+planSt(P))}
   if(e.dataset.pdel){push();P.ops=P.ops.filter(o=>o.id!==e.dataset.pdel);P.labels=P.labels.filter(l=>l.id!==e.dataset.pdel);commit('Eliminato · “annulla” per ripristinare')}});
-$('#reset').addEventListener('click',()=>{push();S={cur:'a',sampleFlag:false,walls:[{id:'a',name:'Parete A',W:0,H:0,els:[],sel:null}]};photos={};try{localStorage.removeItem('rilievo-foto-v1')}catch(e){}commit('Nuovo rilievo. “annulla” per tornare indietro');$('#cmd').focus()});
+$('#reset').addEventListener('click',()=>newProject());
+function newProject(){save();hist=[];const id=uid();cont=false;S={pid:uid(),name:'',cur:id,sampleFlag:false,walls:[{id,name:'Parete A',W:0,H:0,els:[],sel:null}]};save();renderAll();say('Nuovo progetto: dagli un nome, poi detta le misure');openProj()}
+function renderProj(){$('#prName').value=S.name||'';const o=Object.values(lib).filter(p=>p.pid!==S.pid).sort((a,b)=>b.ts-a.ts);
+  $('#prList').innerHTML=o.length?'<p class="note">Altri progetti su questo telefono</p>'+o.map(p=>`<div class="row" style="flex-wrap:nowrap"><button type="button" data-popen="${esc(p.pid)}">${esc(p.name||'Senza nome')}<span class="note" style="display:block">${p.walls.length} ${p.walls.length===1?'rilievo':'rilievi'} · ${new Date(p.ts).toLocaleDateString('it-IT')}</span></button><button type="button" data-pkill="${esc(p.pid)}" aria-label="Elimina il progetto ${esc(p.name||'senza nome')}">×</button></div>`).join(''):'<p class="note">Nessun altro progetto salvato.</p>'}
+function openProj(){renderProj();$('#projDlg').showModal();if(!S.name)$('#prName').focus()}
+function setProjName(){const n=$('#prName').value.trim();if(n===(S.name||''))return;S.name=n;S.sampleFlag=false;save();renderAll();say(n?'Progetto: '+n:'Progetto senza nome')}
+$('#projBtn').addEventListener('click',openProj);
+$('#prName').addEventListener('change',setProjName);
+$('#prName').addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();setProjName();$('#projDlg').close()}});
+$('#prClose').addEventListener('click',()=>{setProjName();$('#projDlg').close()});
+$('#prNew').addEventListener('click',()=>{setProjName();$('#projDlg').close();newProject()});
+$('#prList').addEventListener('click',ev=>{const o=ev.target.closest('[data-popen]'),k=ev.target.closest('[data-pkill]');
+  if(o&&lib[o.dataset.popen]){setProjName();save();hist=[];cont=false;S=JSON.parse(JSON.stringify(lib[o.dataset.popen]));delete S.ts;save();renderAll();$('#projDlg').close();return say('Progetto aperto: '+(S.name||'senza nome'))}
+  if(k&&lib[k.dataset.pkill]){const p=lib[k.dataset.pkill];if(!confirm('Eliminare il progetto «'+(p.name||'senza nome')+'» con tutti i suoi rilievi? Non si può annullare.'))return;
+    for(const w of p.walls)delete photos[w.id];try{localStorage.setItem('rilievo-foto-v1',JSON.stringify(photos))}catch(e){}delete lib[k.dataset.pkill];save();renderProj();say('Progetto eliminato')}});
 
 /* ---------- aggiungi: pressione lunga sulla parete o "+ Aggiungi" ---------- */
 let addPt=null,lpAt=0,lpT=null,lpS=null;
@@ -755,7 +787,7 @@ function showText(t,lab){$('#out').innerHTML=`<p class="note">${lab}</p><textare
 async function copy(t,ok,lab){try{await navigator.clipboard.writeText(t);say(ok)}catch(e){showText(t,lab)}}
 $('#copySvg').addEventListener('click',()=>{const t=exportSvg();if(!t)return say('Prima le misure della parete','err');copy(t,'SVG copiato: incollalo in Illustrator (Cmd+V) o in un file .svg','Copia questo testo e salvalo come .svg')});
 $('#copyTxt').addEventListener('click',()=>copy(summary(),'Misure copiate','Copia le misure'));
-const svgName=()=>cont?'rilievo-pareti-in-fila.svg':`rilievo-${wall().name.toLowerCase().replace(/[^a-z0-9]+/g,'-')}.svg`;
+const svgName=()=>['rilievo',slug(S.name||''),cont?'pareti-in-fila':slug(wall().name)].filter(Boolean).join('-')+'.svg';
 const svgFile=t=>new File([t],svgName(),{type:'image/svg+xml'});
 $('#dl').addEventListener('click',async()=>{const t=exportSvg();if(!t)return say('Prima le misure della parete','err');
   try{
@@ -771,7 +803,7 @@ $('#dxf').addEventListener('click',async()=>{const P=wall();if(!isPlan(P)||!P.si
 /* Condividi: foglio di condivisione del telefono (AirDrop al Mac, File, Mail…) */
 try{if(navigator.canShare&&navigator.canShare({files:[new File(['<svg/>'],'x.svg',{type:'image/svg+xml'})]}))$('#share').hidden=false}catch(e){}
 $('#share').addEventListener('click',async()=>{const t=exportSvg();if(!t)return say('Prima le misure della parete','err');
-  try{await navigator.share({files:[svgFile(t)],title:cont?'Pareti in fila':wall().name});say('SVG condiviso')}
+  try{await navigator.share({files:[svgFile(t)],title:pj()+(cont?'Pareti in fila':wall().name)});say('SVG condiviso')}
   catch(e){if(e&&e.name==='AbortError')return;say('Condivisione non riuscita: usa “Scarica SVG” o “Copia SVG”','err')}});
 
 /* ---------- PWA: uso offline e dati protetti ---------- */
