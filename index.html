@@ -140,6 +140,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
         <li><code>centro</code>: centra in orizzontale</li>
         <li><code>larga 120</code>, <code>alta 70</code>, <code>prof 15</code></li>
         <li><code>dente 40x270 dx 0 terra 0 prof 25</code>: tutto in una riga</li>
+        <li><code>finestra 120x140 prof 30</code>: lo spessore (imbotte) di finestre, nicchie e rientranze si somma all’area: fianchi + lato sopra. Per gli altri elementi, o per cambiare i lati (fianchi, sopra, sotto), usa le spunte nella scheda o <code>imbotte porta</code> / <code>senza imbotte finestra</code></li>
         <li><code>elimina tv</code>, <code>rivesti dente</code>, <code>escludi mobile</code>, <code>annulla</code></li>
         <li>Tieni premuto sulla parete per aggiungere un elemento in quel punto, oppure usa “+ Aggiungi”.</li>
         <li>Due misure senza nome (<code>300x270</code>) sono sempre la parete. Gli altri comandi senza nome valgono per l’elemento selezionato. Si accettano anche metri: <code>1,20 m</code>.</li>
@@ -172,13 +173,20 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
 </dialog>
 <script>
 {
-const VERSION='7';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='8';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
 const m2=n=>(n/10000).toFixed(2).replace('.',',');
 const uid=()=>Math.random().toString(36).slice(2,9);
-const COVER=/^(dente|pilastro|nicchia|trave|lesena|sporgenza)/;
+const COVER=/^(dente|pilastro|nicchia|rientranza|trave|lesena|sporgenza)/;
+/* spessore da rivestire (imbotte di finestre e rientranze, fianchi dei denti): e.rv = {s: fianchi, t: lato sopra, b: lato sotto}.
+   Se l'utente non ha scelto, vale un default dal nome: finestre e rientranze fianchi + sopra, denti e pilastri solo fianchi, il resto niente. */
+const RECESS=/^(finestra|nicchia|rientranza|vano|imbotte)/;
+const rvOf=e=>e.rv||(RECESS.test(e.name)?{s:true,t:true,b:false}:e.cov?{s:true,t:false,b:false}:{s:false,t:false,b:false});
+function rvArea(W,e){const d=e.d||0;if(!d)return 0;const r=rvOf(e),w=Math.max(0,Math.min(e.x+e.w,W.W)-Math.max(e.x,0)),h=Math.max(0,Math.min(e.y+e.h,ceilOver(W,e))-Math.max(e.y,0));
+  return d*((r.s?2*h:0)+(r.t?w:0)+(r.b?w:0))}
+const rvTxt=e=>{const r=rvOf(e),l=[r.s&&'fianchi',r.t&&'sopra',r.b&&'sotto'].filter(Boolean);return l.length?l.join(' + '):''};
 const sample=()=>({cur:'a',sampleFlag:true,walls:[{id:'a',name:'Parete A',W:300,H:270,sel:null,els:[
   {id:uid(),name:'tv',w:120,h:70,x:90,y:100,d:0,cov:false},
   {id:uid(),name:'mobile',w:180,h:50,x:60,y:0,d:45,cov:false}]}]});
@@ -227,6 +235,9 @@ function run(raw){
     if(mc[1]&&!P[mc[1]-1])return say('Non trovo il colmo '+mc[1]+': ce ne sono '+P.length,'err');push();if(mc[1]){P.splice(mc[1]-1,1);W.pts=P}else delete W.pts;fixH(W);return commit(W.name+': '+sizeTxt(W))}}
   let m=t.match(/^(elimina|cancella|togli|rimuovi)\s+(.+)$/);
   if(m){const e=findEl(W,m[2]);if(!e)return say('Non trovo “'+m[2]+'”','err');push();W.els=W.els.filter(x=>x!==e);if(W.sel===e.id)W.sel=null;return commit(e.name+' eliminato')}
+  m=t.match(/^(senza\s+imbotte|imbotte|spessore|senza\s+spessore)\s+(.+)$/);
+  if(m&&findEl(W,m[2])){const e=findEl(W,m[2]),on=!m[1].startsWith('senza');push();e.rv=on?{s:true,t:true,b:false}:{s:false,t:false,b:false};W.sel=e.id;
+    return commit(e.name+(on?(e.d?': imbotte rivestito (fianchi + sopra), '+m2(rvArea(W,e))+' m²':': imbotte da rivestire, ora dimmi lo spessore, es. prof 30'):': spessore non conteggiato'))}
   m=t.match(/^(rivesti|escludi)\s+(.+)$/);
   if(m){const e=findEl(W,m[2]);if(!e)return say('Non trovo “'+m[2]+'”','err');push();e.cov=m[1]==='rivesti';W.sel=e.id;return commit(e.name+(e.cov?': la carta ci passa sopra':': escluso dall’area da rivestire'))}
   const sl={};
@@ -291,7 +302,7 @@ function run(raw){
   if(ops.fl!=null)e.y=ops.fl;if(ops.tp!=null)e.y=ceilOver(W,e)-ops.tp-e.h;
   let relMsg='';for(const k in refs){placeRel(e,refs[k],k,ops[k]);relMsg+=' · '+fmt(ops[k])+' '+RELW[k]+' '+refs[k].name}
   W.sel=e.id;S.sampleFlag=false;
-  commit((created?'Nuovo: ':'')+e.name+' '+fmt(e.w)+'×'+fmt(e.h)+' · sx '+fmt(e.x)+' · dx '+fmt(W.W-e.x-e.w)+' · terra '+fmt(e.y)+relMsg);
+  commit((created?'Nuovo: ':'')+e.name+' '+fmt(e.w)+'×'+fmt(e.h)+' · sx '+fmt(e.x)+' · dx '+fmt(W.W-e.x-e.w)+' · terra '+fmt(e.y)+relMsg+(ops.d!=null&&e.d?(rvArea(W,e)?' · spessore rivestito ('+rvTxt(e)+'): '+m2(rvArea(W,e))+' m²':' · spessore '+fmt(e.d)+' non conteggiato: se va rivestito spuntalo nella scheda'):''));
 }
 /* posizione rispetto a un altro elemento: k = lato di e da cui si misura */
 const RELW={sx:'a destra di',dx:'a sinistra di',fl:'sopra',tp:'sotto'};
@@ -304,8 +315,8 @@ function warnings(W){const out=[];if(!W.W)return out;
   return out}
 function areas(W){const p=top(W);let tot=0,ex=0,ret=0;for(let i=1;i<p.length;i++)tot+=(p[i][0]-p[i-1][0])*(p[i][1]+p[i-1][1])/2;
   for(const e of W.els){const a=Math.max(e.x,0),w=Math.max(0,Math.min(e.x+e.w,W.W)-a),y0=Math.max(e.y,0),h=Math.max(0,Math.min(e.y+e.h,ceilOver(W,e))-y0);
-    if(e.cov)ret+=2*(e.d||0)*h;
-    else if(e.y+e.h<=ceilOver(W,e))ex+=w*h;
+    ret+=rvArea(W,e);if(e.cov)continue;
+    if(e.y+e.h<=ceilOver(W,e))ex+=w*h;
     else{const n=200;for(let i=0;i<n;i++)ex+=w/n*Math.max(0,Math.min(e.y+e.h,hAt(W,a+(i+.5)*w/n))-y0)}}
   return{tot,ex,ret,cov:tot-ex+ret}}
 
@@ -373,7 +384,7 @@ function exportSvg(){
   `<g id="Cartiglio"><text x="24" y="40" font-family="Archivo, Arial, sans-serif" font-size="24" font-weight="700" fill="#1a1a1a">${esc(t1)}</text><text x="24" y="66" font-family="Archivo, Arial, sans-serif" font-size="15" fill="#666666">${esc(t2)}</text></g>\n</svg>`;
 }
 function summary(){const W=wall(),a=areas(W);let t=`${W.name}: ${sizeTxt(W)}\n`;
-  for(const e of [...W.els].sort((p,q)=>p.x-q.x))t+=`- ${e.name}: ${fmt(e.w)}×${fmt(e.h)}${e.d?' prof '+fmt(e.d):''} · da sx ${fmt(e.x)} · da dx ${fmt(W.W-e.x-e.w)} · da terra ${fmt(e.y)} · dal soffitto ${fmt(ceilOver(W,e)-e.y-e.h)}${e.cov?' (rivestito)':''}\n`;
+  for(const e of [...W.els].sort((p,q)=>p.x-q.x))t+=`- ${e.name}: ${fmt(e.w)}×${fmt(e.h)}${e.d?' prof '+fmt(e.d):''} · da sx ${fmt(e.x)} · da dx ${fmt(W.W-e.x-e.w)} · da terra ${fmt(e.y)} · dal soffitto ${fmt(ceilOver(W,e)-e.y-e.h)}${e.cov?' (rivestito)':''}${rvArea(W,e)?' · spessore rivestito ('+rvTxt(e)+') '+m2(rvArea(W,e))+' m²':''}\n`;
   return t+`Area da rivestire: ${m2(a.cov)} m²`}
 
 /* ---------- panel ---------- */
@@ -387,12 +398,13 @@ function renderAll(){
     ${[['name','Nome','text',e.name],['w','Larghezza',0,e.w],['h','Altezza',0,e.h],['x','Da sinistra',0,e.x],['dx','Da destra',0,W.W-e.x-e.w],['y','Da terra',0,e.y],['tp','Dal soffitto',0,ceilOver(W,e)-e.y-e.h],['d','Profondità',0,e.d||0]]
      .map(([k,l,ty,v])=>`<label>${l}${ty?'':' cm'}<input data-k="${k}" type="${ty||'number'}" ${ty?'':'inputmode="decimal" step="any"'} value="${ty?esc(v):+(+v).toFixed(1)}"></label>`).join('')}</div>
     ${relUI(W,e)}
+    ${e.d>0?`<div data-rvbox><p class="note" style="margin-bottom:6px">Spessore di ${fmt(e.d)} cm da rivestire (imbotte, fianchi): <b style="color:var(--ink)">${m2(rvArea(W,e))} m²</b></p><div class="row" style="gap:8px 18px">${[['s','Fianchi'],['t','Sopra'],['b','Sotto']].map(([k,l])=>`<label class="chk"><input type="checkbox" data-rv="${k}"${rvOf(e)[k]?' checked':''}> ${l}</label>`).join('')}</div></div>`:''}
     <label class="chk"><input type="checkbox" id="covEl"${e.cov?' checked':''}> La carta ci passa sopra (dente, pilastro)</label></div>`:'';
   $('#wallTitle').textContent=W.name;$('#wName').value=W.name;$('#wW').value=W.W||'';$('#wH').value=(sloped(W)?hL(W):W.H)||'';$('#wHR').value=sloped(W)?hR(W):'';{const P=pts(W),rb=$('#roofBox');if(sloped(W)||rb.dataset.wall!==W.id)rb.open=sloped(W);rb.dataset.wall=W.id;
     $('#pkList').innerHTML=P.map((q,i)=>`<div class="grid"><label>Colmo ${i+1}: altezza cm<input type="number" inputmode="decimal" step="any" data-pk="${i}" data-f="h" value="${+q.h.toFixed(1)}"></label><label>Colmo ${i+1}: da sinistra cm<input type="number" inputmode="decimal" step="any" data-pk="${i}" data-f="x" value="${+q.x.toFixed(1)}"></label><button type="button" data-del="${i}" style="align-self:end">Togli colmo ${i+1}</button></div>`).join('')}$('#wHLab').textContent=sloped(W)?'Altezza a sinistra cm':'Altezza cm';
   const a=areas(W);
   $('#stats').innerHTML=W.W?`<div><b>${m2(a.tot)}</b><span>m² parete</span></div><div><b>${m2(a.ex)}</b><span>m² ingombri</span></div><div class="hl"><b>${m2(a.cov)}</b><span>m² da rivestire</span></div>`:'';
-  $('#warn').textContent=(a.ret?`Include ${m2(a.ret)} m² di risvolti laterali degli elementi rivestiti. `:'')+warnings(W).join(' · ');
+  $('#warn').textContent=(a.ret?`Include ${m2(a.ret)} m² di spessori rivestiti (${W.els.filter(e=>rvArea(W,e)).map(e=>e.name+' '+m2(rvArea(W,e))).join(' · ')}). `:'')+warnings(W).join(' · ');
   $('#photoBox').innerHTML=photos[W.id]?`<img src="${photos[W.id]}" alt="Foto della parete"><div class="row" style="margin-top:8px"><button id="delPhoto">Rimuovi foto</button></div>`:'';
   $('#out').innerHTML='';
   draw();
@@ -400,6 +412,7 @@ function renderAll(){
 $('#els').addEventListener('click',ev=>{if(ev.target.closest('[data-add]'))return openAdd(null);const b=ev.target.closest('[data-sel]');if(!b)return;const W=wall();W.sel=W.sel===b.dataset.sel?null:b.dataset.sel;save();renderAll()});
 $('#svg').addEventListener('click',ev=>{if(Date.now()-lpAt<800)return;const g=ev.target.closest('[data-id]');const W=wall();W.sel=g?g.dataset.id:null;save();renderAll();if(g)say('Selezionato: '+(W.els.find(x=>x.id===W.sel)||{}).name+' — ora i comandi senza nome valgono per lui')});
 $('#editor').addEventListener('change',ev=>{if(ev.target.closest('[data-rel]'))return;const W=wall(),e=W.els.find(x=>x.id===W.sel);if(!e)return;push();
+  if(ev.target.dataset.rv){e.rv={...rvOf(e),[ev.target.dataset.rv]:ev.target.checked};return commit(e.name+': spessore rivestito '+(rvTxt(e)?'('+rvTxt(e)+') '+m2(rvArea(W,e))+' m²':'nessuno'))}
   if(ev.target.id==='covEl'){e.cov=ev.target.checked;return commit(e.name+(e.cov?' rivestito':' escluso'))}
   const k=ev.target.dataset.k,v=ev.target.value;if(!k)return;
   if(k==='name'){const n=v.trim().toLowerCase();if(n)e.name=n}else{const f=parseFloat(String(v).replace(',','.'));if(isNaN(f)){hist.pop();return renderAll()}
