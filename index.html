@@ -35,6 +35,7 @@ select,input,button{font:inherit;font-size:16px;color:inherit}
 select,input[type=text],input[type=number]{background:var(--bg);border:1px solid var(--grid2);border-radius:8px;padding:9px 10px;min-height:44px}
 button{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--grid2);background:var(--bg);cursor:pointer;font-weight:600}
 button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{opacity:.35;cursor:default}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
 main{display:grid;grid-template-columns:minmax(0,1fr)}
 .fig{position:relative;height:clamp(320px,56vh,640px);background-color:var(--bg);
@@ -94,7 +95,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
     <div class="chips" id="els"></div>
     <div id="editor"></div>
     <div class="card" id="contCard" hidden>
-      <h2>Tutte le pareti in fila</h2>
+      <h2>Tutte le pareti in fila<button type="button" id="reordBtn">Cambia ordine</button></h2>
       <div class="chips" id="contWalls"></div>
       <div class="stats" id="contStats"></div>
       <p class="note" id="contNote"></p>
@@ -150,7 +151,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
         <li><code>dente 40x270 dx 0 terra 0 prof 25</code>: tutto in una riga</li>
         <li><code>finestra 120x140 prof 30</code>: lo spessore (imbotte) di finestre, nicchie e rientranze si somma all’area: fianchi + lato sopra. Per gli altri elementi, o per cambiare i lati (fianchi, sopra, sotto), usa le spunte nella scheda o <code>imbotte porta</code> / <code>senza imbotte finestra</code></li>
         <li><code>elimina tv</code>, <code>rivesti dente</code>, <code>escludi mobile</code>, <code>annulla</code></li>
-        <li>Con almeno due pareti misurate compare in alto “Tutte in fila”: le pareti una dopo l’altra, come lo sviluppo della stanza. Tocca una parete per aprirla; l’SVG e “Copia misure” le comprendono tutte</li>
+        <li>Con almeno due pareti misurate compare in alto “Tutte in fila”: le pareti una dopo l’altra, come lo sviluppo della stanza. Tocca una parete per aprirla; “Cambia ordine” sposta una parete a sinistra o a destra; l’SVG e “Copia misure” le comprendono tutte</li>
         <li>Tieni premuto sulla parete per aggiungere un elemento in quel punto, oppure usa “+ Aggiungi”.</li>
         <li>Due misure senza nome (<code>300x270</code>) sono sempre la parete. Gli altri comandi senza nome valgono per l’elemento selezionato. Si accettano anche metri: <code>1,20 m</code>.</li>
       </ul>
@@ -182,7 +183,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
 </dialog>
 <script>
 {
-const VERSION='11';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='12';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -199,7 +200,7 @@ const rvTxt=e=>{const r=rvOf(e),l=[r.s&&'fianchi',r.t&&'sopra',r.b&&'sotto'].fil
 const sample=()=>({cur:'a',sampleFlag:true,walls:[{id:'a',name:'Parete A',W:300,H:270,sel:null,els:[
   {id:uid(),name:'tv',w:120,h:70,x:90,y:100,d:0,cov:false},
   {id:uid(),name:'mobile',w:180,h:50,x:60,y:0,d:45,cov:false}]}]});
-let S=null,hist=[],photos={},downloads=null,dict=null,cont=false;/* cont: vista con tutte le pareti in fila (non si salva) */
+let S=null,hist=[],photos={},downloads=null,dict=null,cont=false,reord=false;/* cont: vista con tutte le pareti in fila (non si salva) */
 try{S=JSON.parse(localStorage.getItem('rilievo-v1'))}catch(e){}
 if(!S||!Array.isArray(S.walls)||!S.walls.length)S=sample();
 for(const w of S.walls)if(w.PH!=null){w.pts=[{x:w.PX??w.W/2,h:w.PH}];delete w.PH;delete w.PX}/* dati della versione 6 */
@@ -448,12 +449,14 @@ function summary(){if(!cont)return wallTxt(wall());const ws=contWalls();
 
 /* ---------- panel ---------- */
 function renderAll(){
-  const W=wall(),cws=contWalls();if(cws.length<2)cont=false;
+  const W=wall(),cws=contWalls();if(cws.length<2)cont=false;if(!cont)reord=false;
   {const cb=$('#contBtn');cb.hidden=cws.length<2;cb.textContent=cont?'Parete singola':'Tutte in fila';cb.setAttribute('aria-pressed',cont);
     for(const id of['els','editor','wallCard','photoCard'])$('#'+id).hidden=cont;$('#contCard').hidden=!cont;
     $('#expNote').textContent=cont?'SVG in scala con tutte le pareti in fila: un gruppo per parete (dentro: area da rivestire, parete, ingombri, spessori rivestiti), più Quote e Cartiglio. Quote in cm.':'SVG in scala, con gruppi separati: Area_da_rivestire, Parete, Ingombri, Spessori_rivestiti, Quote. Quote in cm.';
     if(cont){const A=cws.map(areas),sum=k=>A.reduce((a,x)=>a+x[k],0),skip=S.walls.filter(w=>!cws.includes(w)),wr=cws.flatMap(w=>warnings(w).map(x=>w.name+': '+x));
-      $('#contWalls').innerHTML=cws.map(w=>`<button class="chip" data-open="${esc(w.id)}">${esc(w.name)} · ${fmt(w.W)}</button>`).join('');
+      $('#reordBtn').textContent=reord?'Fatto':'Cambia ordine';
+      $('#contWalls').innerHTML=cws.map((w,i)=>{const o=`<button class="chip" data-open="${esc(w.id)}">${esc(w.name)} · ${fmt(w.W)}</button>`;
+        return reord?`<span class="row" style="flex-wrap:nowrap;gap:4px"><button type="button" class="chip" data-mv="-1" data-w="${esc(w.id)}" aria-label="Sposta ${esc(w.name)} a sinistra"${i?'':' disabled'}>←</button>${o}<button type="button" class="chip" data-mv="1" data-w="${esc(w.id)}" aria-label="Sposta ${esc(w.name)} a destra"${i<cws.length-1?'':' disabled'}>→</button></span>`:o}).join('');
       $('#contStats').innerHTML=`<div><b>${m2(sum('tot'))}</b><span>m² pareti</span></div><div><b>${m2(sum('ex'))}</b><span>m² ingombri</span></div><div class="hl"><b>${m2(sum('cov'))}</b><span>m² da rivestire</span></div>`;
       $('#contNote').textContent=`Larghezza totale ${fmt(cws.reduce((a,w)=>a+w.W,0))} cm. Tocca una parete, nel disegno o qui sopra, per aprirla e modificarla. Sotto ogni parete ci sono le distanze orizzontali dei suoi elementi; le altezze da terra dei singoli elementi si vedono aprendo la parete.`+(skip.length?' Senza misure, non in fila: '+skip.map(w=>w.name).join(', ')+'.':'')+(wr.length?' '+wr.join(' · '):'')}}
   $('#wallSel').innerHTML=S.walls.map(w=>`<option value="${esc(w.id)}"${w.id===W.id?' selected':''}>${esc(w.name)}</option>`).join('');
@@ -478,7 +481,12 @@ function renderAll(){
 $('#els').addEventListener('click',ev=>{if(ev.target.closest('[data-add]'))return openAdd(null);const b=ev.target.closest('[data-sel]');if(!b)return;const W=wall();W.sel=W.sel===b.dataset.sel?null:b.dataset.sel;save();renderAll()});
 function openWall(id){cont=false;S.cur=id;save();renderAll();say('Stai lavorando su '+wall().name)}
 $('#contBtn').addEventListener('click',()=>{cont=!cont;renderAll();say(cont?($('#svg').style.width?'In fila: scorri di lato · tocca una parete per aprirla':'Pareti in fila: tocca una parete per aprirla'):'Stai lavorando su '+wall().name)});
-$('#contWalls').addEventListener('click',ev=>{const b=ev.target.closest('[data-open]');if(b)openWall(b.dataset.open)});
+$('#reordBtn').addEventListener('click',()=>{reord=!reord;renderAll();say(reord?'Usa le frecce per spostare una parete a sinistra o a destra':'Ordine delle pareti aggiornato')});
+$('#contWalls').addEventListener('click',ev=>{const mv=ev.target.closest('[data-mv]');
+  if(mv){const ws=contWalls(),i=ws.findIndex(w=>w.id===mv.dataset.w),o=ws[i+ +mv.dataset.mv];if(i<0||!o)return;
+    push();const a=S.walls.indexOf(ws[i]),b=S.walls.indexOf(o);S.walls[a]=o;S.walls[b]=ws[i];save();renderAll();
+    return say(ws[i].name+' spostata a '+(mv.dataset.mv<0?'sinistra':'destra')+' · “annulla” per tornare indietro')}
+  const b=ev.target.closest('[data-open]');if(b)openWall(b.dataset.open)});
 $('#svg').addEventListener('click',ev=>{if(cont){const g=ev.target.closest('[data-wall]');if(g)openWall(g.dataset.wall);return}if(Date.now()-lpAt<800)return;const g=ev.target.closest('[data-id]');const W=wall();W.sel=g?g.dataset.id:null;save();renderAll();if(g)say('Selezionato: '+(W.els.find(x=>x.id===W.sel)||{}).name+' — ora i comandi senza nome valgono per lui')});
 $('#editor').addEventListener('change',ev=>{if(ev.target.closest('[data-rel]'))return;const W=wall(),e=W.els.find(x=>x.id===W.sel);if(!e)return;push();
   if(ev.target.dataset.rv){e.rv={...rvOf(e),[ev.target.dataset.rv]:ev.target.checked};return commit(e.name+': spessore rivestito '+(rvTxt(e)?'('+rvTxt(e)+') '+m2(rvArea(W,e))+' m²':'nessuno'))}
