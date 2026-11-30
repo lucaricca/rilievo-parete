@@ -27,7 +27,7 @@
 --grid:light-dark(#e6ecef,#22272b);--grid2:light-dark(#cfd8dd,#2e3439);--acc:light-dark(#e0331d,#ff6a52);
 --cov:light-dark(#fff1a8,#4a4320);--el:light-dark(#d9dde1,#3a4046);--panel:light-dark(#f4f6f7,#1b1e21);--line:light-dark(#dde2e6,#2c3136)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;padding-bottom:170px}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px max(4vw,14px);border-bottom:1px solid var(--line)}
 h1{font-size:19px;margin:0 auto 0 0;font-weight:700;letter-spacing:-.01em}
@@ -40,6 +40,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr)}
 .fig{position:relative;height:clamp(320px,56vh,640px);background-color:var(--bg);
 background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:20px 20px;border-bottom:1px solid var(--line)}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.fig.cont{overflow-x:auto;overflow-y:hidden}
 .side{padding:16px max(4vw,14px);display:grid;gap:18px;align-content:start}
 .note{font-size:13px;color:var(--mute);margin:0}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -84,6 +85,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
   <h1>Rilievo parete</h1>
   <select id="wallSel" aria-label="Parete"></select>
   <button id="addWall">+ Parete</button>
+  <button id="contBtn" hidden aria-pressed="false">Tutte in fila</button>
 </header>
 <main>
   <div class="fig" id="fig"><svg id="svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Prospetto della parete"></svg></div>
@@ -91,7 +93,13 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
     <p class="note" id="sampleNote">Rilievo di esempio: parete con TV e mobile basso. Prova a scrivere <code>tv sx 40</code> qui sotto, oppure premi “Nuovo rilievo”.</p>
     <div class="chips" id="els"></div>
     <div id="editor"></div>
-    <div class="card">
+    <div class="card" id="contCard" hidden>
+      <h2>Tutte le pareti in fila</h2>
+      <div class="chips" id="contWalls"></div>
+      <div class="stats" id="contStats"></div>
+      <p class="note" id="contNote"></p>
+    </div>
+    <div class="card" id="wallCard">
       <h2><span id="wallTitle">Parete</span></h2>
       <div class="grid">
         <label>Nome<input type="text" id="wName"></label>
@@ -118,10 +126,10 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
         <button id="copySvg">Copia SVG</button>
         <button id="copyTxt">Copia misure</button>
       </div>
-      <p class="note">SVG in scala, con gruppi separati: Area_da_rivestire, Parete, Ingombri, Spessori_rivestiti, Quote. Quote in cm.</p>
+      <p class="note" id="expNote">SVG in scala, con gruppi separati: Area_da_rivestire, Parete, Ingombri, Spessori_rivestiti, Quote. Quote in cm.</p>
       <div id="out"></div>
     </div>
-    <div class="card photo">
+    <div class="card photo" id="photoCard">
       <h2>Foto di riferimento</h2>
       <input type="file" accept="image/*" id="photoIn">
       <div id="photoBox"></div>
@@ -142,6 +150,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
         <li><code>dente 40x270 dx 0 terra 0 prof 25</code>: tutto in una riga</li>
         <li><code>finestra 120x140 prof 30</code>: lo spessore (imbotte) di finestre, nicchie e rientranze si somma all’area: fianchi + lato sopra. Per gli altri elementi, o per cambiare i lati (fianchi, sopra, sotto), usa le spunte nella scheda o <code>imbotte porta</code> / <code>senza imbotte finestra</code></li>
         <li><code>elimina tv</code>, <code>rivesti dente</code>, <code>escludi mobile</code>, <code>annulla</code></li>
+        <li>Con almeno due pareti misurate compare in alto “Tutte in fila”: le pareti una dopo l’altra, come lo sviluppo della stanza. Tocca una parete per aprirla; l’SVG e “Copia misure” le comprendono tutte</li>
         <li>Tieni premuto sulla parete per aggiungere un elemento in quel punto, oppure usa “+ Aggiungi”.</li>
         <li>Due misure senza nome (<code>300x270</code>) sono sempre la parete. Gli altri comandi senza nome valgono per l’elemento selezionato. Si accettano anche metri: <code>1,20 m</code>.</li>
       </ul>
@@ -173,7 +182,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
 </dialog>
 <script>
 {
-const VERSION='10';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='11';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -190,12 +199,13 @@ const rvTxt=e=>{const r=rvOf(e),l=[r.s&&'fianchi',r.t&&'sopra',r.b&&'sotto'].fil
 const sample=()=>({cur:'a',sampleFlag:true,walls:[{id:'a',name:'Parete A',W:300,H:270,sel:null,els:[
   {id:uid(),name:'tv',w:120,h:70,x:90,y:100,d:0,cov:false},
   {id:uid(),name:'mobile',w:180,h:50,x:60,y:0,d:45,cov:false}]}]});
-let S=null,hist=[],photos={},downloads=null,dict=null;
+let S=null,hist=[],photos={},downloads=null,dict=null,cont=false;/* cont: vista con tutte le pareti in fila (non si salva) */
 try{S=JSON.parse(localStorage.getItem('rilievo-v1'))}catch(e){}
 if(!S||!Array.isArray(S.walls)||!S.walls.length)S=sample();
 for(const w of S.walls)if(w.PH!=null){w.pts=[{x:w.PX??w.W/2,h:w.PH}];delete w.PH;delete w.PX}/* dati della versione 6 */
 try{photos=JSON.parse(localStorage.getItem('rilievo-foto-v1'))||{}}catch(e){photos={}}
 const wall=()=>S.walls.find(w=>w.id===S.cur)||S.walls[0];
+const contWalls=()=>S.walls.filter(w=>w.W>0&&w.H>0);
 /* soffitto spiovente: HL / HR = altezza al muro sinistro / destro; H resta sempre la più alta */
 /* colmi: W.pts = [{x: distanza dal muro sinistro, h: altezza da terra}], in ordine da sinistra; uno = tetto a punta, due = trapezio */
 const hL=W=>W.HL??W.H,hR=W=>W.HR??W.H,pts=W=>(W.pts||[]).filter(p=>p.x>0&&p.x<W.W).sort((a,b)=>a.x-b.x),hasPk=W=>pts(W).length>0;
@@ -327,7 +337,7 @@ function build(W,o){
   let s,ox,oy;
   if(o.live){s=Math.max(0.02,Math.min((o.cw-padL-padR)/W.W,(o.ch-padT-padB)/W.H));
     ox=padL+(o.cw-(W.W*s+padL+padR))/2;oy=padT+(o.ch-(W.H*s+padT+padB))/2}
-  else{s=o.s;ox=padL;oy=padT}
+  else{s=o.s;ox=o.ox??padL;oy=o.oy??padT}
   const X=v=>+(ox+v*s).toFixed(2),Y=v=>+(oy+(W.H-v)*s).toFixed(2),T=F*0.32;
   const txt=(x,y,l,col,anc,rot,sz)=>`<text x="${x}" y="${y}" fill="${col}" font-size="${sz||F}" font-family="Archivo Narrow, Arial Narrow, Arial, sans-serif" font-weight="600" text-anchor="${anc||'middle'}"${rot?` transform="rotate(-90 ${x} ${y})"`:''}>${esc(l)}</text>`;
   const ln=(x1,y1,x2,y2,col,w,dash)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${w}"${dash?` stroke-dasharray="${dash}"`:''}/>`;
@@ -355,32 +365,72 @@ function build(W,o){
       if(rv.t)gRv+=P(`${x1},${yt} ${x2},${yt} ${b},${t} ${a},${t}`);
       if(rv.b)gRv+=P(`${x1},${yb} ${x2},${yb} ${b},${u} ${a},${u}`)}
     const ci=chain.indexOf(e);if(ci<0)return;const ry=Y(0)+G*(ci+1.1),cx=X(W.W)+G*(ci+1.1),ce=Math.max(0,ceilOver(W,e));
-    gDim+=`<g>`+ln(x1,yb,x1,ry+T,col,0.8,'3 3')+ln(x2,yb,x2,ry+T,col,0.8,'3 3')
-      +dimH(0,cl(e.x,W.W),ry,col)+dimH(cl(e.x,W.W),cl(e.x+e.w,W.W),ry,col)+dimH(cl(e.x+e.w,W.W),W.W,ry,col)
+    const hz=ln(x1,yb,x1,ry+T,col,0.8,'3 3')+ln(x2,yb,x2,ry+T,col,0.8,'3 3')
+      +dimH(0,cl(e.x,W.W),ry,col)+dimH(cl(e.x,W.W),cl(e.x+e.w,W.W),ry,col)+dimH(cl(e.x+e.w,W.W),W.W,ry,col);
+    if(o.cont){gDim+='<g>'+hz+'</g>';return}/* vista in fila: solo la catena orizzontale */
+    gDim+=`<g>`+hz
       +txt(X(0)-6,ry+F*0.35,e.name.slice(0,8),col,'end',0,F*0.85)
       +ln(x2,yt,cx+T,yt,col,0.8,'3 3')+ln(x2,yb,cx+T,yb,col,0.8,'3 3')
       +dimV(0,cl(e.y,ce),cx,col)+dimV(cl(e.y,ce),cl(e.y+e.h,ce),cx,col)+dimV(cl(e.y+e.h,ce),ce,cx,col)
       +(n>1?txt(cx,Y(W.H)-8-(ci%2)*F,e.name.slice(0,5),col,'middle',0,F*0.8):'')+'</g>';
   });
   const P=pts(W),pk=P.length>0,ty=Y(W.H)-G*1.1,UH=[...new Set(P.map(p=>p.h))];
-  gDim+=dimH(0,W.W,pk?ty-G:ty,c.ink)+dimV(0,hL(W),X(0)-G*1.1,c.ink)+(sloped(W)?dimV(0,hR(W),X(W.W)+G*(n+1.1),c.ink):'')
+  if(o.cont){/* vista in fila: larghezza in alto (o.ty) e altezze scritte in verticale accanto agli angoli e ai colmi */
+    const hl=(x,h)=>txt(x,Y(h)+8,'h '+fmt(h),c.ink,'end',1,F*0.9);
+    gDim+=dimH(0,W.W,o.ty,c.ink)+(o.prevH===hL(W)?'':hl(X(0)+F+3,hL(W)))+P.map(q=>hl(X(q.x)+F*0.35,q.h)).join('')+hl(X(W.W)-4,hR(W))}
+  else gDim+=dimH(0,W.W,pk?ty-G:ty,c.ink)+dimV(0,hL(W),X(0)-G*1.1,c.ink)+(sloped(W)?dimV(0,hR(W),X(W.W)+G*(n+1.1),c.ink):'')
     +(pk?top(W).slice(1).map((q,i)=>dimH(top(W)[i][0],q[0],ty,c.ink)).join(''):'')
     +P.map(q=>ln(X(q.x),Y(q.h),X(q.x),ty+T,c.ink,0.8,'3 3')).join('')
     +UH.map((h,i)=>{const q=P.filter(a=>a.h===h).pop(),cx=X(W.W)+G*(n+2.1+i);return ln(X(q.x),Y(h),cx+T,Y(h),c.ink,0.8,'3 3')+dimV(0,h,cx,c.ink)}).join('');
-  return{gCov,gWall,gEl,gDim,gRv,w:W.W*s+padL+padR,h:W.H*s+padT+padB,s,ox,oy};
+  return{gCov,gWall,gEl,gDim,gRv,w:W.W*s+padL+padR,h:W.H*s+padT+padB,s,ox,oy,X,Y,T,dimH,txt,ln};
+}
+/* tutte le pareti in fila (sviluppo della stanza): stessa scala, pavimento allineato, la parete dopo comincia dove finisce quella prima */
+function buildCont(o){
+  const ws=contWalls(),F=o.font,G=o.gap,c=o.c,Hm=Math.max(...ws.map(w=>w.H)),tot=ws.reduce((a,w)=>a+w.W,0),n=Math.max(...ws.map(w=>w.els.length));
+  const padL=o.pad+G*0.6,padR=padL,padT=o.pad+G*3.2+F*1.4+(o.titleH||0),padB=o.pad+G*(n+0.9);
+  let s,ox,oy,w,h;
+  if(o.live){s=Math.max(0.02,Math.min((o.ch-padT-padB)/Hm,Math.max((o.cw-padL-padR)/tot,0.75)));/* se non ci sta in larghezza si scorre di lato */
+    w=Math.max(o.cw,tot*s+padL+padR);h=o.ch;ox=padL+(w-(tot*s+padL+padR))/2;oy=padT+(h-(Hm*s+padT+padB))/2}
+  else{s=o.s;ox=padL;oy=padT;w=tot*s+padL+padR;h=Hm*s+padT+padB}
+  const ty=oy-G*1.1,tyT=ty-G*2.1,parts=[];let x0=0,prevH=null,gDim='',b=null;
+  for(const W of ws){b=build(W,{live:false,cont:true,s,ox:ox+x0*s,oy:oy+(Hm-W.H)*s,ty,prevH,font:F,gap:G,pad:o.pad,c});parts.push({W,b});
+    gDim+=b.ln(b.X(0),b.Y(Math.max(hL(W),prevH??0)),b.X(0),tyT-b.T,c.ink,0.8,'3 3')+b.gDim+b.txt(b.X(W.W/2),ty-G,W.name,c.ink,'middle',0,F);
+    x0+=W.W;prevH=hR(W)}
+  {const xe=b.X(ws[ws.length-1].W);gDim+=b.ln(xe,b.Y(prevH),xe,tyT-b.T,c.ink,0.8,'3 3')+parts[0].b.dimH(0,tot,tyT,c.ink)}
+  return{parts,gDim,w,h,s,tot,Hm};
 }
 const cprobe=document.createElement('i');cprobe.style.display='none';document.body.appendChild(cprobe);
 function col(v){cprobe.style.color=`var(${v})`;return getComputedStyle(cprobe).color}
 function liveColors(){return{ink:col('--ink'),acc:col('--acc'),mute:col('--mute'),el:col('--el'),cov:col('--cov')}}
 let view=null;
-function draw(){view=null;
+function draw(){view=null;$('#fig').classList.toggle('cont',cont);if(cont)return drawCont();$('#svg').style.width='';
   const svg=$('#svg'),cw=$('#fig').clientWidth,ch=$('#fig').clientHeight,W=wall();
   svg.setAttribute('viewBox',`0 0 ${cw} ${ch}`);
   if(!W.W||!W.H){svg.innerHTML=`<text x="${cw/2}" y="${ch/2}" text-anchor="middle" fill="${col('--mute')}" font-size="17" font-family="Archivo, sans-serif">Detta le misure della parete, es. 300x270</text>`;return}
   const b=build(W,{live:true,cw,ch,font:cw<520?11:12.5,gap:cw<520?19:23,pad:10,c:liveColors()});
   svg.innerHTML=b.gCov+b.gWall+b.gEl+`<g pointer-events="none">${b.gRv}</g>`+b.gDim;view={s:b.s,ox:b.ox,oy:b.oy};
 }
+function drawCont(){
+  const svg=$('#svg'),cw=$('#fig').clientWidth,ch=$('#fig').clientHeight;
+  const b=buildCont({live:true,cw,ch,font:cw<520?11:12.5,gap:cw<520?19:23,pad:10,c:liveColors()});
+  svg.style.width=b.w>cw+1?b.w+'px':'';svg.setAttribute('viewBox',`0 0 ${b.w.toFixed(2)} ${ch}`);
+  svg.innerHTML=b.parts.map(p=>`<g data-wall="${esc(p.W.id)}" style="cursor:pointer">${p.b.gCov}${p.b.gWall}${p.b.gEl}<g pointer-events="none">${p.b.gRv}</g></g>`).join('')+`<g pointer-events="none">${b.gDim}</g>`;
+}
+const cleanEl=t=>t.replace(/ class="el" data-id="[^"]*"/g,'').replace(/ style="cursor:pointer"/g,'');
+function exportCont(){
+  const ws=contWalls();if(ws.length<2)return null;
+  const sc=+$('#scale').value,s=1000/Math.max(...ws.map(w=>w.H)),c={ink:'#1a1a1a',acc:'#e0331d',mute:'#666666',el:'#d6d9dc',cov:'#fff1a8'};
+  const b=buildCont({live:false,s,font:15,gap:30,pad:24,titleH:70,c}),cov=ws.reduce((a,w)=>a+areas(w).cov,0);
+  const used={Quote:1,Cartiglio:1},gid=W=>{let n=W.name.normalize('NFD').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_+|_+$/g,'')||'Parete';if(/^\d/.test(n))n='Parete_'+n;let k=n,i=2;while(used[k])k=n+'_'+i++;used[k]=1;return k};
+  const t1=`Sviluppo: ${ws.map(w=>w.name).join(' + ')} — larghezza totale ${fmt(b.tot)} cm`,t2=`scala 1:${sc} · quote in cm · area da rivestire totale ${m2(cov)} m²`;
+  const wcm=(b.w/s/sc).toFixed(2),hcm=(b.h/s/sc).toFixed(2);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${wcm}cm" height="${hcm}cm" viewBox="0 0 ${b.w.toFixed(2)} ${b.h.toFixed(2)}">\n`+
+  b.parts.map(p=>{const g=gid(p.W);return `<g id="${g}"><g id="${g}_Area_da_rivestire">${p.b.gCov}</g><g id="${g}_Parete">${p.b.gWall}</g><g id="${g}_Ingombri">${cleanEl(p.b.gEl)}</g><g id="${g}_Spessori_rivestiti">${p.b.gRv}</g></g>\n`}).join('')+
+  `<g id="Quote">${b.gDim}</g>\n`+
+  `<g id="Cartiglio"><text x="24" y="40" font-family="Archivo, Arial, sans-serif" font-size="24" font-weight="700" fill="#1a1a1a">${esc(t1)}</text><text x="24" y="66" font-family="Archivo, Arial, sans-serif" font-size="15" fill="#666666">${esc(t2)}</text></g>\n</svg>`;
+}
 function exportSvg(){
+  if(cont)return exportCont();
   const W=wall();if(!W.W)return null;
   const sc=+$('#scale').value,s=1000/Math.max(W.W,W.H),c={ink:'#1a1a1a',acc:'#e0331d',mute:'#666666',el:'#d6d9dc',cov:'#fff1a8'};
   const b=build(W,{live:false,s,font:15,gap:30,pad:24,titleH:70,c}),a=areas(W);
@@ -390,15 +440,24 @@ function exportSvg(){
   `<g id="Area_da_rivestire">${b.gCov}</g>\n<g id="Parete">${b.gWall}</g>\n<g id="Ingombri">${b.gEl.replace(/ class="el" data-id="[^"]*"/g,'').replace(/ style="cursor:pointer"/g,'')}</g>\n<g id="Spessori_rivestiti">${b.gRv}</g>\n<g id="Quote">${b.gDim}</g>\n`+
   `<g id="Cartiglio"><text x="24" y="40" font-family="Archivo, Arial, sans-serif" font-size="24" font-weight="700" fill="#1a1a1a">${esc(t1)}</text><text x="24" y="66" font-family="Archivo, Arial, sans-serif" font-size="15" fill="#666666">${esc(t2)}</text></g>\n</svg>`;
 }
-function summary(){const W=wall(),a=areas(W);let t=`${W.name}: ${sizeTxt(W)}\n`;
+function wallTxt(W){const a=areas(W);let t=`${W.name}: ${sizeTxt(W)}\n`;
   for(const e of [...W.els].sort((p,q)=>p.x-q.x))t+=`- ${e.name}: ${fmt(e.w)}×${fmt(e.h)}${e.d?' prof '+fmt(e.d):''} · da sx ${fmt(e.x)} · da dx ${fmt(W.W-e.x-e.w)} · da terra ${fmt(e.y)} · dal soffitto ${fmt(ceilOver(W,e)-e.y-e.h)}${e.cov?' (rivestito)':''}${rvArea(W,e)?' · spessore rivestito ('+rvTxt(e)+') '+m2(rvArea(W,e))+' m²':''}\n`;
   return t+`Area da rivestire: ${m2(a.cov)} m²`}
+function summary(){if(!cont)return wallTxt(wall());const ws=contWalls();
+  return ws.map(wallTxt).join('\n\n')+`\n\nSviluppo (${ws.map(w=>w.name).join(' + ')}): larghezza totale ${fmt(ws.reduce((a,w)=>a+w.W,0))} cm\nArea da rivestire totale: ${m2(ws.reduce((a,w)=>a+areas(w).cov,0))} m²`}
 
 /* ---------- panel ---------- */
 function renderAll(){
-  const W=wall();
+  const W=wall(),cws=contWalls();if(cws.length<2)cont=false;
+  {const cb=$('#contBtn');cb.hidden=cws.length<2;cb.textContent=cont?'Parete singola':'Tutte in fila';cb.setAttribute('aria-pressed',cont);
+    for(const id of['els','editor','wallCard','photoCard'])$('#'+id).hidden=cont;$('#contCard').hidden=!cont;
+    $('#expNote').textContent=cont?'SVG in scala con tutte le pareti in fila: un gruppo per parete (dentro: area da rivestire, parete, ingombri, spessori rivestiti), più Quote e Cartiglio. Quote in cm.':'SVG in scala, con gruppi separati: Area_da_rivestire, Parete, Ingombri, Spessori_rivestiti, Quote. Quote in cm.';
+    if(cont){const A=cws.map(areas),sum=k=>A.reduce((a,x)=>a+x[k],0),skip=S.walls.filter(w=>!cws.includes(w)),wr=cws.flatMap(w=>warnings(w).map(x=>w.name+': '+x));
+      $('#contWalls').innerHTML=cws.map(w=>`<button class="chip" data-open="${esc(w.id)}">${esc(w.name)} · ${fmt(w.W)}</button>`).join('');
+      $('#contStats').innerHTML=`<div><b>${m2(sum('tot'))}</b><span>m² pareti</span></div><div><b>${m2(sum('ex'))}</b><span>m² ingombri</span></div><div class="hl"><b>${m2(sum('cov'))}</b><span>m² da rivestire</span></div>`;
+      $('#contNote').textContent=`Larghezza totale ${fmt(cws.reduce((a,w)=>a+w.W,0))} cm. Tocca una parete, nel disegno o qui sopra, per aprirla e modificarla. Sotto ogni parete ci sono le distanze orizzontali dei suoi elementi; le altezze da terra dei singoli elementi si vedono aprendo la parete.`+(skip.length?' Senza misure, non in fila: '+skip.map(w=>w.name).join(', ')+'.':'')+(wr.length?' '+wr.join(' · '):'')}}
   $('#wallSel').innerHTML=S.walls.map(w=>`<option value="${esc(w.id)}"${w.id===W.id?' selected':''}>${esc(w.name)}</option>`).join('');
-  $('#sampleNote').hidden=!S.sampleFlag;
+  $('#sampleNote').hidden=!S.sampleFlag||cont;
   $('#els').innerHTML=(W.els.map(e=>`<button class="chip${e.id===W.sel?' on':''}" data-sel="${esc(e.id)}">${esc(e.name)}</button>`).join('')||'<p class="note">Nessun elemento. Scrivi per esempio <code>tv 120x70</code> o tieni premuto sulla parete.</p>')+(W.W?'<button class="chip add" data-add>+ Aggiungi</button>':'');
   const e=W.els.find(x=>x.id===W.sel);
   $('#editor').innerHTML=e?`<div class="card"><h2>${esc(e.name)}<button id="delEl">Elimina</button></h2><div class="grid">
@@ -417,7 +476,10 @@ function renderAll(){
   draw();
 }
 $('#els').addEventListener('click',ev=>{if(ev.target.closest('[data-add]'))return openAdd(null);const b=ev.target.closest('[data-sel]');if(!b)return;const W=wall();W.sel=W.sel===b.dataset.sel?null:b.dataset.sel;save();renderAll()});
-$('#svg').addEventListener('click',ev=>{if(Date.now()-lpAt<800)return;const g=ev.target.closest('[data-id]');const W=wall();W.sel=g?g.dataset.id:null;save();renderAll();if(g)say('Selezionato: '+(W.els.find(x=>x.id===W.sel)||{}).name+' — ora i comandi senza nome valgono per lui')});
+function openWall(id){cont=false;S.cur=id;save();renderAll();say('Stai lavorando su '+wall().name)}
+$('#contBtn').addEventListener('click',()=>{cont=!cont;renderAll();say(cont?($('#svg').style.width?'In fila: scorri di lato · tocca una parete per aprirla':'Pareti in fila: tocca una parete per aprirla'):'Stai lavorando su '+wall().name)});
+$('#contWalls').addEventListener('click',ev=>{const b=ev.target.closest('[data-open]');if(b)openWall(b.dataset.open)});
+$('#svg').addEventListener('click',ev=>{if(cont){const g=ev.target.closest('[data-wall]');if(g)openWall(g.dataset.wall);return}if(Date.now()-lpAt<800)return;const g=ev.target.closest('[data-id]');const W=wall();W.sel=g?g.dataset.id:null;save();renderAll();if(g)say('Selezionato: '+(W.els.find(x=>x.id===W.sel)||{}).name+' — ora i comandi senza nome valgono per lui')});
 $('#editor').addEventListener('change',ev=>{if(ev.target.closest('[data-rel]'))return;const W=wall(),e=W.els.find(x=>x.id===W.sel);if(!e)return;push();
   if(ev.target.dataset.rv){e.rv={...rvOf(e),[ev.target.dataset.rv]:ev.target.checked};return commit(e.name+': spessore rivestito '+(rvTxt(e)?'('+rvTxt(e)+') '+m2(rvArea(W,e))+' m²':'nessuno'))}
   if(ev.target.id==='covEl'){e.cov=ev.target.checked;return commit(e.name+(e.cov?' rivestito':' escluso'))}
@@ -436,8 +498,8 @@ for(const[id,k]of[['wName','name'],['wW','W'],['wH','H'],['wHR','HR']])$('#'+id)
 
     else if(!isNaN(f)){if(k==='W'){W.W=f;fixH(W)}else setH(W,f,sloped(W)?hR(W):null)}}
   S.sampleFlag=false;commit(W.name+': '+sizeTxt(W))});
-$('#wallSel').addEventListener('change',ev=>{S.cur=ev.target.value;save();renderAll();say('Stai lavorando su '+wall().name)});
-$('#addWall').addEventListener('click',()=>{push();const L='ABCDEFGHIJKLMNOPQRSTUVWXYZ'[S.walls.length]||String(S.walls.length+1);
+$('#wallSel').addEventListener('change',ev=>{cont=false;S.cur=ev.target.value;save();renderAll();say('Stai lavorando su '+wall().name)});
+$('#addWall').addEventListener('click',()=>{cont=false;push();const L='ABCDEFGHIJKLMNOPQRSTUVWXYZ'[S.walls.length]||String(S.walls.length+1);
   const w={id:uid(),name:'Parete '+L,W:0,H:0,els:[],sel:null};S.walls.push(w);S.cur=w.id;S.sampleFlag=false;commit('Nuova parete: detta le misure, es. 300x270')});
 $('#reset').addEventListener('click',()=>{push();S={cur:'a',sampleFlag:false,walls:[{id:'a',name:'Parete A',W:0,H:0,els:[],sel:null}]};photos={};try{localStorage.removeItem('rilievo-foto-v1')}catch(e){}commit('Nuovo rilievo. “annulla” per tornare indietro');$('#cmd').focus()});
 
@@ -486,7 +548,7 @@ const Q=['x','sx','dx','terra','soffitto','centro','larga','alta','prof','annull
 $('#quick').innerHTML=Q.map(q=>`<button type="button" data-q="${q}">${q}</button>`).join('');
 $('#quick').addEventListener('click',ev=>{const b=ev.target.closest('[data-q]');if(!b)return;const q=b.dataset.q;if(q==='annulla')return undo();
   const i=$('#cmd');i.value=(i.value.replace(/\s+$/,'')+(i.value.trim()?' ':'')+q+' ');i.focus()});
-function submit(){const i=$('#cmd'),v=i.value;if(!v.trim())return;run(v);i.value=''}
+function submit(){const i=$('#cmd'),v=i.value;if(!v.trim())return;if(cont){cont=false;renderAll()}/* i comandi valgono per una parete: si torna alla vista singola */run(v);i.value=''}
 $('#cmdForm').addEventListener('submit',ev=>{ev.preventDefault();submit()});
 
 /* ---------- photo ---------- */
@@ -502,7 +564,7 @@ function showText(t,lab){$('#out').innerHTML=`<p class="note">${lab}</p><textare
 async function copy(t,ok,lab){try{await navigator.clipboard.writeText(t);say(ok)}catch(e){showText(t,lab)}}
 $('#copySvg').addEventListener('click',()=>{const t=exportSvg();if(!t)return say('Prima le misure della parete','err');copy(t,'SVG copiato: incollalo in Illustrator (Cmd+V) o in un file .svg','Copia questo testo e salvalo come .svg')});
 $('#copyTxt').addEventListener('click',()=>copy(summary(),'Misure copiate','Copia le misure'));
-const svgName=()=>`rilievo-${wall().name.toLowerCase().replace(/[^a-z0-9]+/g,'-')}.svg`;
+const svgName=()=>cont?'rilievo-pareti-in-fila.svg':`rilievo-${wall().name.toLowerCase().replace(/[^a-z0-9]+/g,'-')}.svg`;
 const svgFile=t=>new File([t],svgName(),{type:'image/svg+xml'});
 $('#dl').addEventListener('click',async()=>{const t=exportSvg();if(!t)return say('Prima le misure della parete','err');
   try{
@@ -513,7 +575,7 @@ $('#dl').addEventListener('click',async()=>{const t=exportSvg();if(!t)return say
 /* Condividi: foglio di condivisione del telefono (AirDrop al Mac, File, Mail…) */
 try{if(navigator.canShare&&navigator.canShare({files:[new File(['<svg/>'],'x.svg',{type:'image/svg+xml'})]}))$('#share').hidden=false}catch(e){}
 $('#share').addEventListener('click',async()=>{const t=exportSvg();if(!t)return say('Prima le misure della parete','err');
-  try{await navigator.share({files:[svgFile(t)],title:wall().name});say('SVG condiviso')}
+  try{await navigator.share({files:[svgFile(t)],title:cont?'Pareti in fila':wall().name});say('SVG condiviso')}
   catch(e){if(e&&e.name==='AbortError')return;say('Condivisione non riuscita: usa “Scarica SVG” o “Copia SVG”','err')}});
 
 /* ---------- PWA: uso offline e dati protetti ---------- */
