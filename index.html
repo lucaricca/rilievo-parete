@@ -228,7 +228,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='20';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='21';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -705,7 +705,7 @@ $('#wallSel').addEventListener('change',ev=>{cont=false;S.cur=ev.target.value;sa
 $('#addWall').addEventListener('click',()=>$('#newDlg').showModal());
 /* cestino accanto al selettore: elimina la parete o la pianta aperta; con «annulla» torna */
 $('#delWall').addEventListener('click',()=>{const W=wall(),full=isPlan(W)?W.sides.length||W.ops.length||W.labels.length:W.W||W.els.length||photos[W.id];
-  if(full&&!confirm('Eliminare «'+W.name+'» con le sue misure?'))return;
+  if(!confirm(full?'Eliminare «'+W.name+'» con tutte le sue misure?':'Eliminare «'+W.name+'»? È vuota.'))return;
   push();const i=S.walls.indexOf(W);S.walls=S.walls.filter(x=>x!==W);
   if(!S.walls.length)S.walls=[{id:uid(),name:'Parete A',W:0,H:0,els:[],sel:null}];
   S.cur=S.walls[Math.min(i,S.walls.length-1)].id;S.sampleFlag=false;commit(W.name+' eliminata · “annulla” per ripristinare')});
