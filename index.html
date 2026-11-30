@@ -88,7 +88,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
 <header>
   <h1>Rilievo parete</h1>
   <select id="wallSel" aria-label="Parete"></select>
-  <button id="addWall">+ Parete</button>
+  <button id="addWall">+ Nuovo</button>
   <button id="contBtn" hidden aria-pressed="false">Tutte in fila</button>
 </header>
 <main>
@@ -97,6 +97,14 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
     <p class="note" id="sampleNote">Rilievo di esempio: parete con TV e mobile basso. Prova a scrivere <code>tv sx 40</code> qui sotto, oppure premi “Nuovo rilievo”.</p>
     <div class="chips" id="els"></div>
     <div id="editor"></div>
+    <div class="card" id="planCard" hidden>
+      <h2><span id="planTitle">Pianta</span></h2>
+      <div class="grid"><label>Nome della stanza<input type="text" id="pName"></label></div>
+      <div id="pSides" style="display:grid;gap:8px"></div>
+      <div id="pItems" style="display:grid;gap:8px"></div>
+      <div class="stats" id="pStats"></div>
+      <p class="note" id="pWarn"></p>
+    </div>
     <div class="card" id="contCard" hidden>
       <h2>Tutte le pareti in fila<button type="button" id="reordBtn">Cambia ordine</button></h2>
       <div class="chips" id="contWalls"></div>
@@ -129,6 +137,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
         <button id="share" hidden>Condividi SVG</button>
         <button id="copySvg">Copia SVG</button>
         <button id="copyTxt">Copia misure</button>
+        <button id="dxf" hidden>Scarica DXF</button>
       </div>
       <p class="note" id="expNote">SVG in scala, con gruppi separati: Area_da_rivestire, Parete, Ingombri, Spessori_rivestiti, Quote. Quote in cm.</p>
       <div id="out"></div>
@@ -155,6 +164,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
         <li><code>finestra 120x140 prof 30</code>: lo spessore (imbotte) di finestre, nicchie e rientranze si somma all’area: fianchi + lato sopra. Per gli altri elementi, o per cambiare i lati (fianchi, sopra, sotto), usa le spunte nella scheda o <code>imbotte porta</code> / <code>senza imbotte finestra</code></li>
         <li><code>elimina tv</code>, <code>rivesti dente</code>, <code>escludi mobile</code>, <code>annulla</code></li>
         <li>Con almeno due pareti misurate compare in alto “Tutte in fila”: le pareti una dopo l’altra, come lo sviluppo della stanza. Tocca una parete per aprirla; “Cambia ordine” sposta una parete a sinistra o a destra; l’SVG e “Copia misure” le comprendono tutte</li>
+        <li>Pianta dall’alto: “+ Nuovo” → “Pianta”. Detta i lati uno dopo l’altro, lunghezza e svolta: <code>200 destra 420 destra 100 sinistra</code>. <code>chiudi</code> aggiunge l’ultimo lato se ne manca uno solo. <code>lato 2 350</code> corregge un lato, <code>togli lato</code> elimina l’ultimo. Porte e finestre: <code>porta 80 lato 2 sx 30</code> (sinistra e destra guardando il muro da dentro la stanza). <code>testo cucina</code> aggiunge una scritta, <code>nome soggiorno</code> dà il nome alla stanza</li>
         <li>Tieni premuto sulla parete per aggiungere un elemento in quel punto, oppure usa “+ Aggiungi”.</li>
         <li>Due misure senza nome (<code>300x270</code>) sono sempre la parete. Gli altri comandi senza nome valgono per l’elemento selezionato. Si accettano anche metri: <code>1,20 m</code>.</li>
       </ul>
@@ -171,6 +181,13 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
     <button class="pri" type="submit">Invia</button>
   </form>
 </div>
+<dialog id="newDlg" aria-labelledby="newTitle">
+  <form method="dialog">
+    <h2 id="newTitle">Che cosa rilevi?</h2>
+    <div class="row"><button type="button" class="pri" data-new="wall">Parete</button><button type="button" data-new="plan">Pianta</button><button type="button" data-new="" style="margin-left:auto">Annulla</button></div>
+    <p class="note">Parete: il prospetto, per la carta da parati. Pianta: la stanza vista dall’alto, lato per lato.</p>
+  </form>
+</dialog>
 <dialog id="addDlg" aria-labelledby="addTitle">
   <form id="addForm" method="dialog">
     <h2 id="addTitle">Aggiungi elemento</h2>
@@ -186,7 +203,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
 </dialog>
 <script>
 {
-const VERSION='14';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='15';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -243,6 +260,7 @@ function norm(s){return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')
   .replace(/(\d)\s*(?:cm|centimetri)\b/g,'$1')}
 function findEl(W,n){n=n.trim();return W.els.find(e=>e.name===n)||W.els.find(e=>e.name.startsWith(n))||null}
 function run(raw){
+  if(isPlan(wall()))return runPlan(wall(),raw);
   const W=wall();let t=norm(raw.trim());if(!t)return;
   if(/^(annulla|undo|indietro)$/.test(t))return undo();
   {const mc=t.match(/^(?:elimina|cancella|togli|rimuovi|senza)\s+(?:colmo|colmi)(?:\s+(\d+))?$/);if(mc){const P=pts(W);if(!P.length)return say('Questa parete non ha colmi','err');
@@ -334,6 +352,139 @@ function areas(W){const p=top(W);let tot=0,ex=0,ret=0;for(let i=1;i<p.length;i++
     else{const n=200;for(let i=0;i<n;i++)ex+=w/n*Math.max(0,Math.min(e.y+e.h,hAt(W,a+(i+.5)*w/n))-y0)}}
   return{tot,ex,ret,cov:tot-ex+ret}}
 
+/* ---------- pianta (vista dall'alto) ----------
+   Una pianta sta in S.walls come le pareti, con kind:'plan': sides=[{l: lunghezza cm, t: svolta alla fine del lato 'dx'|'sx'|null}],
+   ops=[{id,name,side: indice del lato,a: distanza dall'inizio del lato,w}], labels=[{id,text}]. Misure interne, angoli a 90°.
+   Si parte dall'angolo in alto a sinistra andando verso destra; 'dx' gira in senso orario sullo schermo. */
+const isPlan=W=>!!W&&W.kind==='plan';
+const DIRS={dx:'dx',destra:'dx',sx:'sx',sinistra:'sx',sin:'sx'},DW={dx:'destra',sx:'sinistra'};
+const PSTOP=new Set(['cm','centimetri','curva','curvo','giro','gira','giri','svolta','svolto','poi','e','ed','a','al','di','da','dal','il','la','lato','muro','vado','verso','metri','largo','larga']);
+const pnum=s=>{const v=parseFloat(s);return String(s).includes('.')&&v<10?Math.round(v*1000)/10:v};/* 4,20 detto senza unità = metri */
+function planGeo(P){let x=0,y=0,dx=1,dy=0,A=0,cx=0,cy=0;const pt=[[0,0]],sg=[];
+  for(const s of P.sides){const a=[x,y];x+=dx*s.l;y+=dy*s.l;sg.push({a,b:[x,y],dx,dy,l:s.l});pt.push([x,y]);
+    if(s.t==='dx')[dx,dy]=[-dy,dx];else if(s.t==='sx')[dx,dy]=[dy,-dx]}
+  for(let i=0;i<pt.length;i++){const p=pt[i],q=pt[(i+1)%pt.length],k=p[0]*q[1]-q[0]*p[1];A+=k;cx+=(p[0]+q[0])*k;cy+=(p[1]+q[1])*k}
+  const xs=pt.map(p=>p[0]),ys=pt.map(p=>p[1]),x0=Math.min(...xs),y0=Math.min(...ys),bw=Math.max(...xs)-x0,bh=Math.max(...ys)-y0;
+  const gap=Math.hypot(x,y),closed=P.sides.length>=4&&gap<0.5,nd=P.sides.filter(s=>s.t==='dx').length,ns=P.sides.filter(s=>s.t==='sx').length;
+  const cw=Math.abs(A)>1?A>0:nd>=ns,ok=closed&&Math.abs(A)>1;
+  return{pt,sg,gx:-x,gy:-y,gap,closed,area:Math.abs(A)/2,cw,head:[dx,dy],end:[x,y],x0,y0,bw,bh,per:P.sides.reduce((a,s)=>a+s.l,0),cx:ok?cx/(3*A):x0+bw/2,cy:ok?cy/(3*A):y0+bh/2}}
+const gapTxt=g=>[Math.abs(g.gx)>0.05&&fmt(Math.abs(g.gx))+' cm in orizzontale',Math.abs(g.gy)>0.05&&fmt(Math.abs(g.gy))+' cm in verticale'].filter(Boolean).join(' e ');
+const planSt=P=>{const g=planGeo(P);return g.closed?' · pianta chiusa, '+m2(g.area)+' m²':P.sides.length>2?' · per chiudere mancano '+gapTxt(g):''};
+const sideOps=(P,i,l)=>P.ops.filter(e=>e.side===i).map(e=>({e,a:Math.max(0,Math.min(l,e.a)),b:Math.max(0,Math.min(l,e.a+e.w))})).filter(e=>e.b>e.a).sort((a,b)=>a.a-b.a);
+const opSx=(P,o,cw)=>cw?o.a:P.sides[o.side].l-o.w-o.a;
+const opTxt=(P,o)=>{const L=P.sides[o.side].l,sx=opSx(P,o,planGeo(P).cw);return `${o.name} ${fmt(o.w)} cm · lato ${o.side+1} · ${fmt(sx)} da sinistra · ${fmt(L-o.w-sx)} da destra`+(o.a<-0.05||o.a+o.w>L+0.05?' · attenzione: esce dal lato':'')};
+function delSide(P,i){P.sides.splice(i,1);P.ops=P.ops.filter(o=>o.side!==i);P.ops.forEach(o=>{if(o.side>i)o.side--})}
+function closePlan(P){const g=planGeo(P),n=P.sides.length;if(g.closed)return say('La pianta è già chiusa','err');if(n<3)return say('Servono almeno tre lati prima di chiudere','err');
+  const last=P.sides[n-1],fit=h=>{const k=g.gx*h[0]+g.gy*h[1];return Math.abs(g.gx*h[1]-g.gy*h[0])<0.5&&k>0.5?k:0};
+  const [dx,dy]=g.head,tries=last.t?[[last.t,g.head]]:[['dx',[-dy,dx]],['sx',[dy,-dx]]];
+  for(const [d,h] of tries){const k=fit(h);if(k){push();last.t=d;P.sides.push({l:Math.round(k*10)/10,t:null});return commit('Lato '+(n+1)+': '+fmt(k)+' cm (calcolato)'+planSt(P))}}
+  say('Non si chiude con un lato solo: mancano '+gapTxt(g),'err')}
+function planOp(P,t){let side=null,pos=null,cen=false;
+  t=t.replace(/(?:^|\s)lato\s+(\d+)(?=\s|$)/,(a,n)=>{side=n-1;return ' '});
+  t=t.replace(/(?:^|\s)(sx|sinistra|sin|dx|destra)\s+(\d+(?:\.\d+)?)(?=\s|$)/,(a,d,n)=>{pos=[DIRS[d],pnum(n)];return ' '});
+  t=t.replace(/(?:^|\s)(?:al\s+)?(centro|centrata|centrato|meta|mezzo)(?=\s|$)/,()=>{cen=true;return ' '});
+  const tk=t.split(/[\s,;:]+/).filter(w=>w&&!PSTOP.has(w)),nums=tk.filter(isNum),nm=tk.filter(w=>!isNum(w)).join(' ');
+  if(!nm||nums.length>1||DIRS[nm])return say('Non capisco: per un lato scrivi 420 destra, per una porta porta 80 lato 2 sx 30','err');
+  if(!P.sides.length)return say('Prima almeno un lato, es. 420 destra','err');
+  if(side!=null&&!P.sides[side])return say('Non trovo il lato '+(side+1)+': ce ne sono '+P.sides.length,'err');
+  let o=P.ops.find(x=>x.name===nm);const created=!o;push();
+  if(!o){o={id:uid(),name:nm,side:side??P.sides.length-1,w:nums.length?pnum(nums[0]):/^porta/.test(nm)?80:100,a:0};P.ops.push(o)}
+  else{if(side!=null)o.side=side;if(nums.length)o.w=pnum(nums[0])}
+  const L=P.sides[o.side].l,cw=planGeo(P).cw;
+  if(pos)o.a=(pos[0]==='sx')===cw?pos[1]:L-o.w-pos[1];else if(cen||created||side!=null)o.a=(L-o.w)/2;
+  commit((created?'Nuovo: ':'')+opTxt(P,o))}
+function runPlan(P,raw){
+  const t=norm(raw.trim());if(!t)return;const rest=raw.trim().replace(/^\S+\s+/,'');let m;
+  if(/^(annulla|undo|indietro)$/.test(t))return undo();
+  if(/^(chiudi|chiudere|chiusa)$/.test(t))return closePlan(P);
+  if(m=t.match(/^(?:elimina|cancella|togli|rimuovi)\s+(?:l'\s*)?(?:ultimo\s+)?lato(?:\s+(\d+))?$/)){
+    const i=m[1]?m[1]-1:P.sides.length-1;if(!P.sides[i])return say(P.sides.length?'Non trovo il lato '+m[1]+': ce ne sono '+P.sides.length:'Non ci sono lati da togliere','err');
+    push();delSide(P,i);return commit('Lato '+(i+1)+' tolto'+planSt(P))}
+  if(m=t.match(/^(?:elimina|cancella|togli|rimuovi)\s+(.+)$/)){const o=P.ops.find(x=>x.name===m[1])||P.ops.find(x=>x.name.startsWith(m[1])),l=P.labels.find(x=>norm(x.text)===m[1]);
+    if(!o&&!l)return say('Non trovo “'+m[1]+'”','err');push();if(o)P.ops=P.ops.filter(x=>x!==o);else P.labels=P.labels.filter(x=>x!==l);return commit((o?o.name:l.text)+' eliminato')}
+  if(/^(testo|etichetta|nota|scritta)\s+\S/.test(t)){push();P.labels.push({id:uid(),text:rest});return commit('Testo aggiunto: '+rest)}
+  if(/^(nome|stanza)\s+\S/.test(t)){push();P.name=rest;return commit('Stanza: '+rest)}
+  if(m=t.match(/^lato\s+(\d+)\s+(.+)$/)){const s=P.sides[m[1]-1];if(!s)return say('Non trovo il lato '+m[1]+': ce ne sono '+P.sides.length,'err');
+    let l=null,d=null;for(const w of m[2].split(/\s+/)){if(isNum(w))l=pnum(w);else if(DIRS[w])d=DIRS[w];else if(!PSTOP.has(w))return say('Non capisco “'+w+'”: es. lato 2 350 oppure lato 2 destra','err')}
+    if(l!=null&&!(l>0))return say('La lunghezza deve essere maggiore di zero','err');
+    push();if(l!=null)s.l=l;if(d)s.t=d;return commit('Lato '+m[1]+': '+fmt(s.l)+' cm'+(s.t?', poi '+DW[s.t]:'')+planSt(P))}
+  const tk=t.split(/[\s,;:]+/).filter(Boolean),f=tk.find(w=>!PSTOP.has(w));
+  if(f&&!isNum(f)&&!DIRS[f])return planOp(P,t);
+  const sides=P.sides.map(s=>({...s})),was=planGeo(P).closed;
+  for(const w of tk){
+    if(isNum(w)){const l=pnum(w),k=sides.length;if(was)return say('La pianta è già chiusa: correggi un lato (lato 2 350) o togli l’ultimo (togli lato)','err');
+      if(!(l>0))return say('La lunghezza deve essere maggiore di zero','err');
+      if(k&&!sides[k-1].t)return say('Dopo il lato '+k+' dimmi da che parte gira: destra o sinistra','err');sides.push({l,t:null})}
+    else if(DIRS[w]){if(!sides.length)return say('Prima la lunghezza del lato, es. 200 destra','err');sides[sides.length-1].t=DIRS[w]}
+    else if(!PSTOP.has(w))return say('Non capisco “'+w+'”: scrivi lunghezza e svolta, es. 200 destra','err')}
+  push();P.sides=sides;S.sampleFlag=false;const n=sides.length,s=sides[n-1];
+  commit('Lato '+n+': '+fmt(s.l)+' cm'+(s.t?', poi '+DW[s.t]:'')+planSt(P));
+}
+function buildPlan(P,o){
+  const g=planGeo(P),F=o.font,G=o.gap,c=o.c,T=F*0.32,{x0,y0,bw,bh}=g,pad=o.pad+G*2.7,padT=pad+(o.titleH||0);let s,ox,oy;
+  if(o.live){s=Math.max(0.02,Math.min((o.cw-2*pad)/Math.max(bw,1),(o.ch-2*pad)/Math.max(bh,1),4));ox=(o.cw-bw*s)/2;oy=(o.ch-bh*s)/2}
+  else{s=o.s;ox=pad;oy=padT}
+  const r=v=>+v.toFixed(2),PX=p=>[ox+(p[0]-x0)*s,oy+(p[1]-y0)*s];
+  const txt=(x,y,l,col,rot,sz,anc)=>`<text x="${r(x)}" y="${r(y)}" fill="${col}" font-size="${r(sz||F)}" font-family="Archivo Narrow, Arial Narrow, Arial, sans-serif" font-weight="600" text-anchor="${anc||'middle'}"${rot?` transform="rotate(-90 ${r(x)} ${r(y)})"`:''}>${esc(l)}</text>`;
+  const ln=(x1,y1,x2,y2,col,w,dash)=>`<line x1="${r(x1)}" y1="${r(y1)}" x2="${r(x2)}" y2="${r(y2)}" stroke="${col}" stroke-width="${w}"${dash?` stroke-dasharray="${dash}"`:''}/>`;
+  let gArea='',gWall='',gOp='',gDim='',gTxt='';const sub=o.live?c.mute:c.ink;
+  if(g.closed)gArea=`<path d="M${g.pt.slice(0,-1).map(p=>PX(p).map(r).join(' ')).join('L')}Z" fill="${c.cov}"/>`;
+  g.sg.forEach((q,i)=>{
+    const nx=g.cw?q.dy:-q.dy,ny=g.cw?-q.dx:q.dx,vert=q.dx===0,at=d=>PX([q.a[0]+q.dx*d,q.a[1]+q.dy*d]),ops=sideOps(P,i,q.l);/* nx,ny: verso l'esterno della stanza */
+    let d=0;for(const e of [...ops,{a:q.l,b:q.l}]){if(e.a>d+0.01){const p=at(d),p2=at(e.a);gWall+=`<line x1="${r(p[0])}" y1="${r(p[1])}" x2="${r(p2[0])}" y2="${r(p2[1])}" stroke="${c.ink}" stroke-width="${o.live?2.5:3}" stroke-linecap="square"/>`}d=Math.max(d,e.b)}
+    for(const e of ops){const p=at(e.a),p2=at(e.b),th=Math.max(4,Math.min(10,12*s)),hx=nx*th/2,hy=ny*th/2,door=/^(porta|ingresso|passaggio|varco)/.test(e.e.name),k=th/2+F*0.9,mx=(p[0]+p2[0])/2-nx*k,my=(p[1]+p2[1])/2-ny*k;
+      gOp+=`<g><polygon points="${r(p[0]+hx)},${r(p[1]+hy)} ${r(p2[0]+hx)},${r(p2[1]+hy)} ${r(p2[0]-hx)},${r(p2[1]-hy)} ${r(p[0]-hx)},${r(p[1]-hy)}" fill="${door?'none':c.cov}" stroke="${c.ink}" stroke-width="1"/>`;
+      if(door){const R=(e.b-e.a)*s,lx=p[0]-nx*R,ly=p[1]-ny*R;gOp+=ln(p[0],p[1],lx,ly,c.ink,1.3)+`<path d="M${r(lx)} ${r(ly)}A${r(R)} ${r(R)} 0 0 ${g.cw?0:1} ${r(p2[0])} ${r(p2[1])}" fill="none" stroke="${c.ink}" stroke-width="0.8" stroke-dasharray="3 3"/>`}
+      else gOp+=ln(p[0],p[1],p2[0],p2[1],c.ink,1);
+      gOp+=(vert?txt(mx+F*0.35,my,e.e.name,c.ink,1,F*0.9):txt(mx,my+F*0.35,e.e.name,c.ink,0,F*0.9))+'</g>'}
+    const dim=(a,b,off,col)=>{if(b-a<0.05)return'';const p=at(a),p2=at(b),ax=p[0]+nx*off,ay=p[1]+ny*off,bx=p2[0]+nx*off,by=p2[1]+ny*off,l=fmt(b-a),sz=(b-a)*s<l.length*F*0.55+4?F*0.78:F;
+      return ln(ax,ay,bx,by,col,1)+ln(ax-T,ay+T,ax+T,ay-T,col,1.4)+ln(bx-T,by+T,bx+T,by-T,col,1.4)+(vert?txt(ax-F*0.3,(ay+by)/2,l,col,1,sz):txt((ax+bx)/2,ay-F*0.3,l,col,0,sz))};
+    if(ops.length){const bp=[0,...ops.flatMap(e=>[e.a,e.b]),q.l];for(let k=1;k<bp.length;k++)gDim+=dim(bp[k-1],bp[k],G,sub)}
+    gDim+=dim(0,q.l,ops.length?G*2:G,c.ink);
+    const pn=at(0),off=ops.length?G*2:G,qx=pn[0]+nx*off-q.dx*F*1.5,qy=pn[1]+ny*off-q.dy*F*1.5;/* numero del lato: fuori, all'inizio della sua quota */
+    gDim+=`<circle cx="${r(qx)}" cy="${r(qy)}" r="${r(F*0.72)}" fill="none" stroke="${sub}" stroke-width="0.8"/>`+txt(qx,qy+F*0.3,String(i+1),sub,0,F*0.85);
+  });
+  if(!g.closed){const a=PX([0,0]),e=PX(g.end),h=g.head,last=P.sides[P.sides.length-1];
+    if(P.sides.length>1)gWall+=ln(e[0],e[1],a[0],a[1],c.acc,1,'4 4');
+    gWall+=`<circle cx="${r(a[0])}" cy="${r(a[1])}" r="3.5" fill="${c.ink}"/>`;
+    if(last&&last.t)gWall+=`<polygon points="${r(e[0]+h[0]*15)},${r(e[1]+h[1]*15)} ${r(e[0]+h[0]*6-h[1]*4.5)},${r(e[1]+h[1]*6+h[0]*4.5)} ${r(e[0]+h[0]*6+h[1]*4.5)},${r(e[1]+h[1]*6-h[0]*4.5)}" fill="${c.acc}"/>`}
+  if(P.sides.length>1){const m=PX([g.cx,g.cy]),L=[[P.name,F*1.25,c.ink],...(g.closed?[[m2(g.area)+' m²',F,sub]]:[]),...P.labels.map(l=>[l.text,F,c.ink])];
+    L.forEach((l,i)=>{gTxt+=txt(m[0],m[1]+(i-(L.length-1)/2)*F*1.5+F*0.35,l[0],l[2],0,l[1])})}
+  return{gArea,gWall,gOp,gDim,gTxt,w:bw*s+2*pad,h:bh*s+pad+padT,s,g};
+}
+function drawPlan(P){const svg=$('#svg'),cw=$('#fig').clientWidth,ch=$('#fig').clientHeight;svg.setAttribute('viewBox',`0 0 ${cw} ${ch}`);
+  if(!P.sides.length){svg.innerHTML=`<text x="${cw/2}" y="${ch/2}" text-anchor="middle" fill="${col('--mute')}" font-size="16" font-family="Archivo, sans-serif">Detta i lati, es. 200 destra 420 destra</text>`;return}
+  const b=buildPlan(P,{live:true,cw,ch,font:cw<520?11:12.5,gap:cw<520?19:23,pad:10,c:liveColors()});
+  svg.innerHTML=b.gArea+b.gWall+b.gOp+b.gDim+b.gTxt}
+function exportPlan(P){if(!P.sides.length)return null;
+  const g0=planGeo(P),sc=+$('#scale').value,s=1000/Math.max(g0.bw,g0.bh,100),b=buildPlan(P,{live:false,s,font:15,gap:30,pad:24,titleH:70,c:XC});
+  const t1=`${P.name} — pianta, ${P.sides.length} lati`+(g0.closed?` · ${m2(g0.area)} m²`:' · NON CHIUSA'),t2=`scala 1:${sc} · misure interne in cm · perimetro ${fmt(g0.per)} cm`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${(b.w/s/sc).toFixed(2)}cm" height="${(b.h/s/sc).toFixed(2)}cm" viewBox="0 0 ${b.w.toFixed(2)} ${b.h.toFixed(2)}">\n`+
+  `<g id="Superficie">${b.gArea}</g>\n<g id="Muri">${b.gWall}</g>\n<g id="Aperture">${b.gOp}</g>\n<g id="Quote">${b.gDim}</g>\n<g id="Testi">${b.gTxt}</g>\n`+
+  `<g id="Cartiglio"><text x="24" y="40" font-family="Archivo, Arial, sans-serif" font-size="24" font-weight="600" fill="#0b0d10">${esc(t1)}</text><text x="24" y="66" font-family="Archivo, Arial, sans-serif" font-size="15" fill="#4b5158">${esc(t2)}</text></g>\n</svg>`}
+/* DXF (formato aperto di AutoCAD, si importa anche in Cinema 4D): 1 unità = 1 cm, layer MURI, APERTURE, QUOTE, TESTI */
+function planDxf(P){const g=planGeo(P),f=v=>String(+(+v).toFixed(2)),asc=s=>String(s).normalize('NFD').replace(/[^\x20-\x7e]/g,'');
+  let o='0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n';
+  const L=(ly,a,b)=>{o+=`0\nLINE\n8\n${ly}\n10\n${f(a[0])}\n20\n${f(-a[1])}\n30\n0\n11\n${f(b[0])}\n21\n${f(-b[1])}\n31\n0\n`};
+  const X=(ly,x,y,h,s,rot)=>{o+=`0\nTEXT\n8\n${ly}\n10\n${f(x)}\n20\n${f(-y)}\n30\n0\n40\n${h}\n1\n${asc(s)}\n`+(rot?'50\n90\n':'')};
+  g.sg.forEach((q,i)=>{const nx=g.cw?q.dy:-q.dy,ny=g.cw?-q.dx:q.dx,at=d=>[q.a[0]+q.dx*d,q.a[1]+q.dy*d],ops=sideOps(P,i,q.l),m=at(q.l/2);
+    let d=0;for(const e of [...ops,{a:q.l,b:q.l}]){if(e.a>d+0.01)L('MURI',at(d),at(e.a));d=Math.max(d,e.b)}
+    for(const e of ops){const c=at((e.a+e.b)/2);L('APERTURE',at(e.a),at(e.b));X('APERTURE',c[0]-nx*12,c[1]-ny*12,6,e.e.name+' '+fmt(e.e.w),q.dx===0)}
+    X('QUOTE',m[0]+nx*14,m[1]+ny*14,8,fmt(q.l),q.dx===0)});
+  if(P.sides.length>1)[P.name,...(g.closed?[m2(g.area)+' m2']:[]),...P.labels.map(l=>l.text)].forEach((s,i)=>X('TESTI',g.cx,g.cy+i*18,i?8:12,s));
+  return o+'0\nENDSEC\n0\nEOF\n'}
+function planTxt(P){const g=planGeo(P);let t=`${P.name} (pianta, misure interne): ${P.sides.length} lati\n`;
+  P.sides.forEach((s,i)=>{t+=`- lato ${i+1}: ${fmt(s.l)} cm${s.t?', poi '+DW[s.t]:''}\n`});
+  for(const o of P.ops)t+=`- ${opTxt(P,o)} (guardando il muro da dentro)\n`;
+  for(const l of P.labels)t+=`- testo: ${l.text}\n`;
+  return t+`Perimetro: ${fmt(g.per)} cm\n`+(g.closed?`Superficie: ${m2(g.area)} m²`:P.sides.length>2?`Pianta NON chiusa: mancano ${gapTxt(g)}`:'Pianta non ancora chiusa')}
+function renderPlan(P){const g=planGeo(P),sel=(s,v)=>s.t===v?' selected':'';
+  $('#planTitle').textContent=P.name;$('#pName').value=P.name;
+  $('#pSides').innerHTML=P.sides.map((s,i)=>`<div class="row" style="flex-wrap:nowrap"><b style="width:18px">${i+1}</b><input type="number" inputmode="decimal" step="any" data-ps="${i}" data-f="l" value="${+s.l.toFixed(1)}" aria-label="Lato ${i+1}: lunghezza in cm" style="flex:1"><select data-ps="${i}" data-f="t" aria-label="Lato ${i+1}: svolta"><option value="">—</option><option value="dx"${sel(s,'dx')}>poi destra</option><option value="sx"${sel(s,'sx')}>poi sinistra</option></select><button type="button" data-psdel="${i}" aria-label="Togli lato ${i+1}">×</button></div>`).join('')||'<p class="note">Nessun lato. Scrivi lunghezza e svolta, un lato dopo l’altro: <code>200 destra 420 destra</code></p>';
+  $('#pItems').innerHTML=[...P.ops.map(o=>[o.id,opTxt(P,o)]),...P.labels.map(l=>[l.id,'testo: '+l.text])].map(([id,s])=>`<div class="row" style="flex-wrap:nowrap"><span style="flex:1;font-size:14px">${esc(s)}</span><button type="button" data-pdel="${esc(id)}">Elimina</button></div>`).join('');
+  $('#pStats').innerHTML=P.sides.length?`<div><b>${P.sides.length}</b><span>lati</span></div><div><b>${(g.per/100).toFixed(2).replace('.',',')}</b><span>m perimetro</span></div><div class="hl"><b>${g.closed?m2(g.area):'—'}</b><span>m² superficie</span></div>`:'';
+  $('#pWarn').textContent=g.closed||P.sides.length<3?'':'La pianta non è chiusa: per tornare al punto di partenza mancano '+gapTxt(g)+'. Se manca un solo lato scrivi “chiudi”.'}
+
 /* ---------- drawing ---------- */
 function build(W,o){
   const F=o.font,G=o.gap,c=o.c,els=[...W.els].sort((a,b)=>a.x-b.x||a.y-b.y),selE=o.live&&els.find(e=>e.id===W.sel),chain=selE?[selE]:els,n=chain.length;
@@ -407,7 +558,7 @@ const cprobe=document.createElement('i');cprobe.style.display='none';document.bo
 function col(v){cprobe.style.color=`var(${v})`;return getComputedStyle(cprobe).color}
 function liveColors(){return{ink:col('--ink'),acc:col('--acc'),mute:col('--mute'),el:col('--el'),cov:col('--cov')}}
 let view=null;
-function draw(){view=null;$('#fig').classList.toggle('cont',cont);if(cont)return drawCont();$('#svg').style.width='';
+function draw(){view=null;$('#fig').classList.toggle('cont',cont);if(cont)return drawCont();$('#svg').style.width='';if(isPlan(wall()))return drawPlan(wall());
   const svg=$('#svg'),cw=$('#fig').clientWidth,ch=$('#fig').clientHeight,W=wall();
   svg.setAttribute('viewBox',`0 0 ${cw} ${ch}`);
   if(!W.W||!W.H){svg.innerHTML=`<text x="${cw/2}" y="${ch/2}" text-anchor="middle" fill="${col('--mute')}" font-size="17" font-family="Archivo, sans-serif">Detta le misure della parete, es. 300x270</text>`;return}
@@ -437,6 +588,7 @@ function exportCont(){
 }
 function exportSvg(){
   if(cont)return exportCont();
+  if(isPlan(wall()))return exportPlan(wall());
   const W=wall();if(!W.W)return null;
   const sc=+$('#scale').value,s=1000/Math.max(W.W,W.H),c=XC;
   const b=build(W,{live:false,s,font:15,gap:30,pad:24,titleH:70,c}),a=areas(W);
@@ -449,15 +601,16 @@ function exportSvg(){
 function wallTxt(W){const a=areas(W);let t=`${W.name}: ${sizeTxt(W)}\n`;
   for(const e of [...W.els].sort((p,q)=>p.x-q.x))t+=`- ${e.name}: ${fmt(e.w)}×${fmt(e.h)}${e.d?' prof '+fmt(e.d):''} · da sx ${fmt(e.x)} · da dx ${fmt(W.W-e.x-e.w)} · da terra ${fmt(e.y)} · dal soffitto ${fmt(ceilOver(W,e)-e.y-e.h)}${e.cov?' (rivestito)':''}${rvArea(W,e)?' · spessore rivestito ('+rvTxt(e)+') '+m2(rvArea(W,e))+' m²':''}\n`;
   return t+`Area da rivestire: ${m2(a.cov)} m²`}
-function summary(){if(!cont)return wallTxt(wall());const ws=contWalls();
+function summary(){if(!cont)return isPlan(wall())?planTxt(wall()):wallTxt(wall());const ws=contWalls();
   return ws.map(wallTxt).join('\n\n')+`\n\nSviluppo (${ws.map(w=>w.name).join(' + ')}): larghezza totale ${fmt(ws.reduce((a,w)=>a+w.W,0))} cm\nArea da rivestire totale: ${m2(ws.reduce((a,w)=>a+areas(w).cov,0))} m²`}
 
 /* ---------- panel ---------- */
 function renderAll(){
   const W=wall(),cws=contWalls();if(cws.length<2)cont=false;if(!cont)reord=false;
   {const cb=$('#contBtn');cb.hidden=cws.length<2;cb.textContent=cont?'Parete singola':'Tutte in fila';cb.setAttribute('aria-pressed',cont);
-    for(const id of['els','editor','wallCard','photoCard'])$('#'+id).hidden=cont;$('#contCard').hidden=!cont;
-    $('#expNote').textContent=cont?'SVG in scala con tutte le pareti in fila: un gruppo per parete (dentro: area da rivestire, parete, ingombri, spessori rivestiti), più Quote e Cartiglio. Quote in cm.':'SVG in scala, con gruppi separati: Area_da_rivestire, Parete, Ingombri, Spessori_rivestiti, Quote. Quote in cm.';
+    const pl=isPlan(W)&&!cont;for(const id of['els','editor','wallCard'])$('#'+id).hidden=cont||pl;$('#photoCard').hidden=cont;$('#contCard').hidden=!cont;$('#planCard').hidden=!pl;$('#dxf').hidden=!pl;if(pl)renderPlan(W);
+    {const k=pl?'p':'w',qb=$('#quick');if(qb.dataset.k!==k){qb.dataset.k=k;qb.innerHTML=(pl?QP:Q).map(q=>`<button type="button" data-q="${q}">${q}</button>`).join('');$('#cmd').placeholder=pl?'es. 200 destra 420 destra':'es. tv 120x70 sx 40 terra 95'}}
+    $('#expNote').textContent=cont?'SVG in scala con tutte le pareti in fila: un gruppo per parete (dentro: area da rivestire, parete, ingombri, spessori rivestiti), più Quote e Cartiglio. Quote in cm.':pl?'SVG in scala (gruppi Superficie, Muri, Aperture, Quote, Testi) per Illustrator; DXF in cm a grandezza reale (layer MURI, APERTURE, QUOTE, TESTI) per AutoCAD e Cinema 4D.':'SVG in scala, con gruppi separati: Area_da_rivestire, Parete, Ingombri, Spessori_rivestiti, Quote. Quote in cm.';
     if(cont){const A=cws.map(areas),sum=k=>A.reduce((a,x)=>a+x[k],0),skip=S.walls.filter(w=>!cws.includes(w)),wr=cws.flatMap(w=>warnings(w).map(x=>w.name+': '+x));
       $('#reordBtn').textContent=reord?'Fatto':'Cambia ordine';
       $('#contWalls').innerHTML=cws.map((w,i)=>{const o=`<button class="chip" data-open="${esc(w.id)}">${esc(w.name)} · ${fmt(w.W)}</button>`;
@@ -512,8 +665,20 @@ for(const[id,k]of[['wName','name'],['wW','W'],['wH','H'],['wHR','HR']])$('#'+id)
     else if(!isNaN(f)){if(k==='W'){W.W=f;fixH(W)}else setH(W,f,sloped(W)?hR(W):null)}}
   S.sampleFlag=false;commit(W.name+': '+sizeTxt(W))});
 $('#wallSel').addEventListener('change',ev=>{cont=false;S.cur=ev.target.value;save();renderAll();say('Stai lavorando su '+wall().name)});
-$('#addWall').addEventListener('click',()=>{cont=false;push();const L='ABCDEFGHIJKLMNOPQRSTUVWXYZ'[S.walls.length]||String(S.walls.length+1);
-  const w={id:uid(),name:'Parete '+L,W:0,H:0,els:[],sel:null};S.walls.push(w);S.cur=w.id;S.sampleFlag=false;commit('Nuova parete: detta le misure, es. 300x270')});
+$('#addWall').addEventListener('click',()=>$('#newDlg').showModal());
+$('#newDlg').addEventListener('click',ev=>{const b=ev.target.closest('[data-new]');if(!b)return;$('#newDlg').close();const k=b.dataset.new;if(!k)return;cont=false;push();
+  const nw=S.walls.filter(w=>!isPlan(w)).length,np=S.walls.filter(isPlan).length,cur=wall();
+  const w=k==='plan'?{id:uid(),kind:'plan',name:'Pianta '+(np+1),W:0,H:0,els:[],sel:null,sides:[],ops:[],labels:[]}:{id:uid(),name:'Parete '+('ABCDEFGHIJKLMNOPQRSTUVWXYZ'[nw]||String(nw+1)),W:0,H:0,els:[],sel:null};
+  if(k==='plan'&&!isPlan(cur)&&!cur.W&&!cur.els.length&&!photos[cur.id])S.walls=S.walls.filter(x=>x!==cur);/* parete vuota mai usata: la pianta ne prende il posto */
+  S.walls.push(w);S.cur=w.id;S.sampleFlag=false;commit(k==='plan'?'Nuova pianta: detta i lati, es. 200 destra 420 destra':'Nuova parete: detta le misure, es. 300x270')});
+$('#planCard').addEventListener('change',ev=>{const P=wall(),e=ev.target;if(!isPlan(P))return;
+  if(e.id==='pName'){push();P.name=e.value.trim()||P.name;return commit('Stanza: '+P.name)}
+  const s=P.sides[e.dataset.ps];if(!s)return;
+  if(e.dataset.f==='l'){const f=parseFloat(String(e.value).replace(',','.'));if(!(f>0))return renderAll();push();s.l=f}else{push();s.t=e.value||null}
+  commit('Lato '+(+e.dataset.ps+1)+': '+fmt(s.l)+' cm'+(s.t?', poi '+DW[s.t]:'')+planSt(P))});
+$('#planCard').addEventListener('click',ev=>{const P=wall(),e=ev.target;if(!isPlan(P))return;
+  if(e.dataset.psdel!=null){push();delSide(P,+e.dataset.psdel);return commit('Lato '+(+e.dataset.psdel+1)+' tolto · “annulla” per ripristinare'+planSt(P))}
+  if(e.dataset.pdel){push();P.ops=P.ops.filter(o=>o.id!==e.dataset.pdel);P.labels=P.labels.filter(l=>l.id!==e.dataset.pdel);commit('Eliminato · “annulla” per ripristinare')}});
 $('#reset').addEventListener('click',()=>{push();S={cur:'a',sampleFlag:false,walls:[{id:'a',name:'Parete A',W:0,H:0,els:[],sel:null}]};photos={};try{localStorage.removeItem('rilievo-foto-v1')}catch(e){}commit('Nuovo rilievo. “annulla” per tornare indietro');$('#cmd').focus()});
 
 /* ---------- aggiungi: pressione lunga sulla parete o "+ Aggiungi" ---------- */
@@ -557,8 +722,7 @@ $('#pkList').addEventListener('change',ev=>{const W=wall(),i=ev.target.dataset.p
 $('#pkList').addEventListener('click',ev=>{const i=ev.target.dataset.del;if(i==null)return;const W=wall(),P=pts(W);push();P.splice(i,1);W.pts=P;fixH(W);commit(W.name+': '+sizeTxt(W))});
 
 /* ---------- command bar ---------- */
-const Q=['x','sx','dx','terra','soffitto','centro','larga','alta','prof','annulla'];
-$('#quick').innerHTML=Q.map(q=>`<button type="button" data-q="${q}">${q}</button>`).join('');
+const Q=['x','sx','dx','terra','soffitto','centro','larga','alta','prof','annulla'],QP=['destra','sinistra','chiudi','porta','finestra','lato','togli lato','annulla'];
 $('#quick').addEventListener('click',ev=>{const b=ev.target.closest('[data-q]');if(!b)return;const q=b.dataset.q;if(q==='annulla')return undo();
   const i=$('#cmd');i.value=(i.value.replace(/\s+$/,'')+(i.value.trim()?' ':'')+q+' ');i.focus()});
 function submit(){const i=$('#cmd'),v=i.value;if(!v.trim())return;if(cont){cont=false;renderAll()}/* i comandi valgono per una parete: si torna alla vista singola */run(v);i.value=''}
@@ -585,6 +749,11 @@ $('#dl').addEventListener('click',async()=>{const t=exportSvg();if(!t)return say
     else{const url=URL.createObjectURL(new Blob([t],{type:'image/svg+xml'})),a=document.createElement('a');
       a.href=url;a.download=svgName();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000)}
     say('SVG salvato: '+svgName())}catch(e){say('Download non riuscito: usa “Copia SVG”','err')}});
+$('#dxf').addEventListener('click',async()=>{const P=wall();if(!isPlan(P)||!P.sides.length)return say('Prima almeno un lato della pianta','err');
+  const t=planDxf(P),name=svgName().replace(/svg$/,'dxf');
+  try{if(downloads)await downloads.save({filename:name,data:t});
+    else{const url=URL.createObjectURL(new Blob([t],{type:'application/dxf'})),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000)}
+    say('DXF salvato: '+name+(planGeo(P).closed?'':' · attenzione: la pianta non è chiusa'))}catch(e){say('Download del DXF non riuscito','err')}});
 /* Condividi: foglio di condivisione del telefono (AirDrop al Mac, File, Mail…) */
 try{if(navigator.canShare&&navigator.canShare({files:[new File(['<svg/>'],'x.svg',{type:'image/svg+xml'})]}))$('#share').hidden=false}catch(e){}
 $('#share').addEventListener('click',async()=>{const t=exportSvg();if(!t)return say('Prima le misure della parete','err');
