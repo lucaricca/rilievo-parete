@@ -228,7 +228,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='21';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='22';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -242,12 +242,11 @@ const rvOf=e=>e.rv||(RECESS.test(e.name)?{s:true,t:true,b:false}:e.cov?{s:true,t
 function rvArea(W,e){const d=e.d||0;if(!d)return 0;const r=rvOf(e),w=Math.max(0,Math.min(e.x+e.w,W.W)-Math.max(e.x,0)),h=Math.max(0,Math.min(e.y+e.h,ceilOver(W,e))-Math.max(e.y,0));
   return d*((r.s?2*h:0)+(r.t?w:0)+(r.b?w:0))}
 const rvTxt=e=>{const r=rvOf(e),l=[r.s&&'fianchi',r.t&&'sopra',r.b&&'sotto'].filter(Boolean);return l.length?l.join(' + '):''};
-const sample=()=>({cur:'a',sampleFlag:true,walls:[{id:'a',name:'Parete A',W:300,H:270,sel:null,els:[
-  {id:uid(),name:'tv',w:120,h:70,x:90,y:100,d:0,cov:false},
-  {id:uid(),name:'mobile',w:180,h:50,x:60,y:0,d:45,cov:false}]}]});
+/* si parte da una tavola vuota (versione 22): niente parete d'esempio */
+const sample=()=>({cur:'a',sampleFlag:false,walls:[{id:'a',name:'Parete A',W:0,H:0,sel:null,els:[]}]});
 let S=null,hist=[],photos={},downloads=null,dict=null,cont=false,reord=false;/* cont: vista con tutte le pareti in fila (non si salva) */
 try{S=JSON.parse(localStorage.getItem('rilievo-v1'))}catch(e){}
-if(!S||!Array.isArray(S.walls)||!S.walls.length)S=sample();
+if(!S||!Array.isArray(S.walls)||!S.walls.length||S.sampleFlag)S=sample();/* anche chi aveva ancora l'esempio di prima riparte pulito */
 for(const w of S.walls)if(w.PH!=null){w.pts=[{x:w.PX??w.W/2,h:w.PH}];delete w.PH;delete w.PX}/* dati della versione 6 */
 try{photos=JSON.parse(localStorage.getItem('rilievo-foto-v1'))||{}}catch(e){photos={}}
 const wall=()=>S.walls.find(w=>w.id===S.cur)||S.walls[0];
@@ -859,7 +858,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw);
 new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 $('#ver').textContent='versione '+VERSION;
 renderAll();
-say(S.sampleFlag?'Esempio caricato. Prova: tv sx 40':'Rilievo ripreso da dove eri rimasto');
+say(projEmpty(S)?'Detta le misure della parete, es. 300x270':'Rilievo ripreso da dove eri rimasto');
 }
 </script>
 </body>
