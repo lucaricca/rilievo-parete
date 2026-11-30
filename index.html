@@ -6,8 +6,8 @@
 <title>Rilievo parete</title>
 <meta name="description" content="Rilievo di pareti da rivestire: prospetto quotato in scala per Illustrator.">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#131517" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#c3c5c9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d2024" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Rilievo">
@@ -17,66 +17,69 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700&family=Archivo+Narrow:wght@500;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE: strumento da cantiere, asciutto, preciso, zero decorazione.
-   IDEA: il foglio a quadretti del taccuino di rilievo, con le quote a penna rossa.
-   PICTURE: il prospetto della parete in scala, che si ridisegna a ogni comando.
-   COLOUR and TYPE: carta bianca a quadretti, inchiostro nero, rosso quota, evidenziatore giallo per l'area da rivestire; Archivo + Archivo Narrow per le quote.
+/* VOICE: strumento tecnico, asciutto, preciso, zero decorazione.
+   IDEA: pannello di un programma 3D monocromo: piano grigio sfumato, linee sottili nere, angoli vivi, lo stato attivo è un blocco nero.
+   PICTURE: il prospetto della parete in scala, un piano chiaro sul grigio, che si ridisegna a ogni comando.
+   COLOUR and TYPE: grigi freddi in sfumatura, inchiostro quasi nero, etichette piccole grigie; il rosso resta solo per l'elemento selezionato e gli errori. Archivo + Archivo Narrow per le quote.
    LAYOUT: disegno in alto grande, barra comandi fissa in basso, scheda elemento sotto; su desktop disegno a sinistra e scheda a destra. */
 :root{color-scheme:light dark;
---bg:light-dark(#ffffff,#131517);--ink:light-dark(#17191c,#eceef0);--mute:light-dark(#6b7178,#9aa1a8);
---grid:light-dark(#e6ecef,#22272b);--grid2:light-dark(#cfd8dd,#2e3439);--acc:light-dark(#e0331d,#ff6a52);
---cov:light-dark(#fff1a8,#4a4320);--el:light-dark(#d9dde1,#3a4046);--panel:light-dark(#f4f6f7,#1b1e21);--line:light-dark(#dde2e6,#2c3136)}
+--bg:light-dark(#c3c5c9,#1d2024);--bg2:light-dark(#939ca5,#0d0f11);--ink:light-dark(#0b0d10,#eceef0);--mute:light-dark(#4b5158,#9aa1a8);
+--grid:light-dark(rgb(11 13 16/.07),rgb(255 255 255/.05));--grid2:light-dark(rgb(11 13 16/.5),rgb(236 238 240/.4));--acc:light-dark(#d42c17,#ff6a52);
+--cov:light-dark(#eceef0,#333a42);--el:light-dark(#7f8790,#5b636c);--panel:light-dark(rgb(255 255 255/.16),rgb(255 255 255/.04));--line:light-dark(rgb(11 13 16/.22),rgb(255 255 255/.14));
+--field:light-dark(rgb(255 255 255/.3),rgb(255 255 255/.06));--bar:light-dark(#aeb3b9,#16181b)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;padding-bottom:170px}
+body{margin:0;background:var(--bg2);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;padding-bottom:170px}
+body::before{content:'';position:fixed;inset:0;z-index:-1;background:linear-gradient(var(--bg) 30%,var(--bg2))}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px max(4vw,14px);border-bottom:1px solid var(--line)}
-h1{font-size:19px;margin:0 auto 0 0;font-weight:700;letter-spacing:-.01em}
+h1{font-size:17px;margin:0 auto 0 0;font-weight:600;letter-spacing:.01em}
 select,input,button{font:inherit;font-size:16px;color:inherit}
-select,input[type=text],input[type=number]{background:var(--bg);border:1px solid var(--grid2);border-radius:8px;padding:9px 10px;min-height:44px}
-button{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--grid2);background:var(--bg);cursor:pointer;font-weight:600}
+select,input[type=text],input[type=number]{background:var(--field);border:1px solid var(--grid2);border-radius:0;padding:9px 10px;min-height:44px}
+button{min-height:44px;padding:0 14px;border-radius:0;border:1px solid var(--grid2);background:transparent;cursor:pointer;font-weight:500}
 button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 button:disabled{opacity:.35;cursor:default}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 main{display:grid;grid-template-columns:minmax(0,1fr)}
-.fig{position:relative;height:clamp(320px,56vh,640px);background-color:var(--bg);
-background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:20px 20px;border-bottom:1px solid var(--line)}
+.fig{position:relative;height:clamp(320px,56vh,640px);
+background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:40px 40px;border-bottom:1px solid var(--line)}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .fig.cont{overflow-x:auto;overflow-y:hidden}
 .side{padding:16px max(4vw,14px);display:grid;gap:18px;align-content:start}
+label,.note,.stats span{letter-spacing:.01em}
 .note{font-size:13px;color:var(--mute);margin:0}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{min-height:40px;border-radius:20px;padding:0 14px;font-weight:600}
-.chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
-.card{background:var(--panel);border-radius:12px;padding:14px;display:grid;gap:12px}
-.card h2{font-size:16px;margin:0;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chip{min-height:40px;padding:0 14px}
+.chip.on{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:600}
+.card{background:var(--panel);border:1px solid var(--line);padding:14px;display:grid;gap:12px}
+.card h2{font-size:13px;font-weight:500;color:var(--mute);margin:0;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
 label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
 label input{color:var(--ink)}
 .chk{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink)}
 .chk input{width:22px;height:22px;accent-color:var(--acc)}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.stats div{background:var(--bg);border-radius:8px;padding:8px 10px}
-.stats b{display:block;font-size:20px;white-space:nowrap}
+.stats div{border:1px solid var(--grid2);padding:8px 10px}
+.stats b{display:block;font-size:22px;font-weight:400;white-space:nowrap}
 .stats span{font-size:13px;color:var(--mute)}
-.stats .hl{background:var(--cov)}
+.stats .hl{background:var(--ink);border-color:var(--ink);color:var(--bg)}.stats .hl span{color:inherit;opacity:.75}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 details summary{cursor:pointer;font-weight:600;min-height:32px}
 details ul{padding-left:18px;margin:8px 0 0}details li{margin:4px 0}
-code{font-family:"Archivo Narrow",monospace;background:var(--bg);padding:1px 6px;border-radius:5px;font-weight:600;overflow-wrap:anywhere}
-.photo img{max-width:100%;border-radius:8px;display:block;margin-top:8px}
-textarea{width:100%;min-height:120px;font:12px/1.4 monospace;background:var(--bg);color:var(--ink);border:1px solid var(--grid2);border-radius:8px}
-.bar{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:8px max(4vw,12px) max(10px,env(safe-area-inset-bottom));display:grid;gap:8px;z-index:5;box-shadow:0 -6px 20px rgb(0 0 0/.06)}
+code{font-family:"Archivo Narrow",monospace;background:var(--field);padding:1px 6px;font-weight:600;overflow-wrap:anywhere}
+.photo img{max-width:100%;display:block;margin-top:8px}
+textarea{width:100%;min-height:120px;font:12px/1.4 monospace;background:var(--field);color:var(--ink);border:1px solid var(--grid2);border-radius:0}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--bar);border-top:1px solid var(--grid2);padding:8px max(4vw,12px) max(10px,env(safe-area-inset-bottom));display:grid;gap:8px;z-index:5;}
 #msg{font-size:14px;min-height:21px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #msg.err{color:var(--acc);font-weight:600}#msg.warn{color:var(--acc)}
 .quick{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
-.quick button{flex:none;min-height:36px;padding:0 12px;border-radius:18px;font-family:"Archivo Narrow",sans-serif;font-size:15px}
+.quick button{flex:none;min-height:36px;padding:0 12px;border-color:var(--line);font-family:"Archivo Narrow",sans-serif;font-size:15px}
 .cmd{display:flex;gap:8px}
 .cmd input{flex:1;font-size:17px}
-dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:16px;width:min(420px,calc(100vw - 28px));margin-top:9vh}
+dialog{border:1px solid var(--grid2);border-radius:0;background:var(--bar);color:var(--ink);padding:16px;width:min(420px,calc(100vw - 28px));margin-top:9vh}
 dialog::backdrop{background:rgb(0 0 0/.4)}
 dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
 .chip.add{border-style:dashed}
-#mic.on{background:var(--acc);border-color:var(--acc);color:#fff}
+#mic.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 @media(min-width:960px){main{grid-template-columns:minmax(0,1.6fr) minmax(340px,1fr)}.fig{height:calc(100vh - 240px);min-height:460px;border-right:1px solid var(--line)}.side{max-height:calc(100vh - 240px);overflow:auto}}
 @media(prefers-reduced-motion:no-preference){#svg .el{transition:opacity .2s}}
 </style>
@@ -183,7 +186,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
 </dialog>
 <script>
 {
-const VERSION='12';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='13';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -466,7 +469,7 @@ function renderAll(){
   $('#editor').innerHTML=e?`<div class="card"><h2>${esc(e.name)}<button id="delEl">Elimina</button></h2><div class="grid">
     ${[['name','Nome','text',e.name],['w','Larghezza',0,e.w],['h','Altezza',0,e.h],['x','Da sinistra',0,e.x],['dx','Da destra',0,W.W-e.x-e.w],['y','Da terra',0,e.y],['tp','Dal soffitto',0,ceilOver(W,e)-e.y-e.h],['d','Spessore / profondità',0,e.d||0]]
      .map(([k,l,ty,v])=>`<label>${l}${ty?'':' cm'}<input data-k="${k}" type="${ty||'number'}" ${ty?'':'inputmode="decimal" step="any"'} value="${ty?esc(v):+(+v).toFixed(1)}"></label>`).join('')}</div>
-    ${e.d>0?`<div data-rvbox style="background:var(--cov);color:var(--ink);border-radius:8px;padding:10px 12px"><p style="margin:0 0 6px;font-size:14px">Spessore di ${fmt(e.d)} cm da rivestire (imbotte, fianchi): <b>${m2(rvArea(W,e))} m²</b></p><div class="row" style="gap:8px 18px">${[['s','Fianchi'],['t','Sopra'],['b','Sotto']].map(([k,l])=>`<label class="chk"><input type="checkbox" data-rv="${k}"${rvOf(e)[k]?' checked':''}> ${l}</label>`).join('')}</div></div>`:''}
+    ${e.d>0?`<div data-rvbox style="background:var(--cov);color:var(--ink);padding:10px 12px"><p style="margin:0 0 6px;font-size:14px">Spessore di ${fmt(e.d)} cm da rivestire (imbotte, fianchi): <b>${m2(rvArea(W,e))} m²</b></p><div class="row" style="gap:8px 18px">${[['s','Fianchi'],['t','Sopra'],['b','Sotto']].map(([k,l])=>`<label class="chk"><input type="checkbox" data-rv="${k}"${rvOf(e)[k]?' checked':''}> ${l}</label>`).join('')}</div></div>`:''}
     ${relUI(W,e)}
     <label class="chk"><input type="checkbox" id="covEl"${e.cov?' checked':''}> La carta ci passa sopra (dente, pilastro)</label></div>`:'';
   $('#wallTitle').textContent=W.name;$('#wName').value=W.name;$('#wW').value=W.W||'';$('#wH').value=(sloped(W)?hL(W):W.H)||'';$('#wHR').value=sloped(W)?hR(W):'';{const P=pts(W),rb=$('#roofBox');if(sloped(W)||rb.dataset.wall!==W.id)rb.open=sloped(W);rb.dataset.wall=W.id;
