@@ -138,7 +138,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
         <li><code>terra 95</code> / <code>soffitto 20</code>: quota da pavimento o da soffitto</li>
         <li><code>quadro sx 30 da porta</code>: 30 cm a destra della porta (misura dal bordo di un altro elemento invece che dal muro). Vale anche con <code>dx</code>, <code>terra</code> (sopra) e <code>soffitto</code> (sotto)</li>
         <li><code>centro</code>: centra in orizzontale</li>
-        <li><code>larga 120</code>, <code>alta 70</code>, <code>prof 15</code></li>
+        <li><code>larga 120</code>, <code>alta 70</code>, <code>prof 15</code> (o <code>spessore 15</code>)</li>
         <li><code>dente 40x270 dx 0 terra 0 prof 25</code>: tutto in una riga</li>
         <li><code>finestra 120x140 prof 30</code>: lo spessore (imbotte) di finestre, nicchie e rientranze si somma all’area: fianchi + lato sopra. Per gli altri elementi, o per cambiare i lati (fianchi, sopra, sotto), usa le spunte nella scheda o <code>imbotte porta</code> / <code>senza imbotte finestra</code></li>
         <li><code>elimina tv</code>, <code>rivesti dente</code>, <code>escludi mobile</code>, <code>annulla</code></li>
@@ -173,7 +173,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
 </dialog>
 <script>
 {
-const VERSION='8';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='9';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -218,7 +218,7 @@ function undo(){if(!hist.length)return say('Niente da annullare','err');S=JSON.p
 
 /* ---------- parser ---------- */
 const KW={sx:['sx','sinistra','sin'],dx:['dx','destra'],fl:['terra','pavimento','pav','giu'],tp:['soffitto','sopra','top'],
-  w:['larga','largo','larghezza','base','l'],h:['alta','alto','altezza','h'],d:['prof','profondita','profondo','profonda','p'],
+  w:['larga','largo','larghezza','base','l'],h:['alta','alto','altezza','h'],d:['prof','profondita','profondo','profonda','p','spessore','spess','imbotte'],
   c:['centro','centrata','centrato','centrale','mezzo','meta','centra']};
 const STOP=new Set(['da','dal','dalla','dallo','a','al','alla','di','del','della','e','ed','il','la','lo','le','cm','con','in','spostata','spostato','sposta','metti','mettila','mettilo','ha','che','una','un','uno','misura','misure','al']);
 const kwOf=t=>{for(const k in KW)if(KW[k].includes(t))return k;return null};
@@ -235,7 +235,7 @@ function run(raw){
     if(mc[1]&&!P[mc[1]-1])return say('Non trovo il colmo '+mc[1]+': ce ne sono '+P.length,'err');push();if(mc[1]){P.splice(mc[1]-1,1);W.pts=P}else delete W.pts;fixH(W);return commit(W.name+': '+sizeTxt(W))}}
   let m=t.match(/^(elimina|cancella|togli|rimuovi)\s+(.+)$/);
   if(m){const e=findEl(W,m[2]);if(!e)return say('Non trovo “'+m[2]+'”','err');push();W.els=W.els.filter(x=>x!==e);if(W.sel===e.id)W.sel=null;return commit(e.name+' eliminato')}
-  m=t.match(/^(senza\s+imbotte|imbotte|spessore|senza\s+spessore)\s+(.+)$/);
+  m=t.match(/^(senza\s+imbotte|imbotte)\s+(.+)$/);
   if(m&&findEl(W,m[2])){const e=findEl(W,m[2]),on=!m[1].startsWith('senza');push();e.rv=on?{s:true,t:true,b:false}:{s:false,t:false,b:false};W.sel=e.id;
     return commit(e.name+(on?(e.d?': imbotte rivestito (fianchi + sopra), '+m2(rvArea(W,e))+' m²':': imbotte da rivestire, ora dimmi lo spessore, es. prof 30'):': spessore non conteggiato'))}
   m=t.match(/^(rivesti|escludi)\s+(.+)$/);
@@ -395,10 +395,10 @@ function renderAll(){
   $('#els').innerHTML=(W.els.map(e=>`<button class="chip${e.id===W.sel?' on':''}" data-sel="${esc(e.id)}">${esc(e.name)}</button>`).join('')||'<p class="note">Nessun elemento. Scrivi per esempio <code>tv 120x70</code> o tieni premuto sulla parete.</p>')+(W.W?'<button class="chip add" data-add>+ Aggiungi</button>':'');
   const e=W.els.find(x=>x.id===W.sel);
   $('#editor').innerHTML=e?`<div class="card"><h2>${esc(e.name)}<button id="delEl">Elimina</button></h2><div class="grid">
-    ${[['name','Nome','text',e.name],['w','Larghezza',0,e.w],['h','Altezza',0,e.h],['x','Da sinistra',0,e.x],['dx','Da destra',0,W.W-e.x-e.w],['y','Da terra',0,e.y],['tp','Dal soffitto',0,ceilOver(W,e)-e.y-e.h],['d','Profondità',0,e.d||0]]
+    ${[['name','Nome','text',e.name],['w','Larghezza',0,e.w],['h','Altezza',0,e.h],['x','Da sinistra',0,e.x],['dx','Da destra',0,W.W-e.x-e.w],['y','Da terra',0,e.y],['tp','Dal soffitto',0,ceilOver(W,e)-e.y-e.h],['d','Spessore / profondità',0,e.d||0]]
      .map(([k,l,ty,v])=>`<label>${l}${ty?'':' cm'}<input data-k="${k}" type="${ty||'number'}" ${ty?'':'inputmode="decimal" step="any"'} value="${ty?esc(v):+(+v).toFixed(1)}"></label>`).join('')}</div>
+    ${e.d>0?`<div data-rvbox style="background:var(--cov);color:var(--ink);border-radius:8px;padding:10px 12px"><p style="margin:0 0 6px;font-size:14px">Spessore di ${fmt(e.d)} cm da rivestire (imbotte, fianchi): <b>${m2(rvArea(W,e))} m²</b></p><div class="row" style="gap:8px 18px">${[['s','Fianchi'],['t','Sopra'],['b','Sotto']].map(([k,l])=>`<label class="chk"><input type="checkbox" data-rv="${k}"${rvOf(e)[k]?' checked':''}> ${l}</label>`).join('')}</div></div>`:''}
     ${relUI(W,e)}
-    ${e.d>0?`<div data-rvbox><p class="note" style="margin-bottom:6px">Spessore di ${fmt(e.d)} cm da rivestire (imbotte, fianchi): <b style="color:var(--ink)">${m2(rvArea(W,e))} m²</b></p><div class="row" style="gap:8px 18px">${[['s','Fianchi'],['t','Sopra'],['b','Sotto']].map(([k,l])=>`<label class="chk"><input type="checkbox" data-rv="${k}"${rvOf(e)[k]?' checked':''}> ${l}</label>`).join('')}</div></div>`:''}
     <label class="chk"><input type="checkbox" id="covEl"${e.cov?' checked':''}> La carta ci passa sopra (dente, pilastro)</label></div>`:'';
   $('#wallTitle').textContent=W.name;$('#wName').value=W.name;$('#wW').value=W.W||'';$('#wH').value=(sloped(W)?hL(W):W.H)||'';$('#wHR').value=sloped(W)?hR(W):'';{const P=pts(W),rb=$('#roofBox');if(sloped(W)||rb.dataset.wall!==W.id)rb.open=sloped(W);rb.dataset.wall=W.id;
     $('#pkList').innerHTML=P.map((q,i)=>`<div class="grid"><label>Colmo ${i+1}: altezza cm<input type="number" inputmode="decimal" step="any" data-pk="${i}" data-f="h" value="${+q.h.toFixed(1)}"></label><label>Colmo ${i+1}: da sinistra cm<input type="number" inputmode="decimal" step="any" data-pk="${i}" data-f="x" value="${+q.x.toFixed(1)}"></label><button type="button" data-del="${i}" style="align-self:end">Togli colmo ${i+1}</button></div>`).join('')}$('#wHLab').textContent=sloped(W)?'Altezza a sinistra cm':'Altezza cm';
