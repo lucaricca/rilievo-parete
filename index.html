@@ -186,7 +186,7 @@ dialog form{display:grid;gap:12px}dialog h2{font-size:17px;margin:0}
 </dialog>
 <script>
 {
-const VERSION='13';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='14';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -420,10 +420,12 @@ function drawCont(){
   svg.style.width=b.w>cw+1?b.w+'px':'';svg.setAttribute('viewBox',`0 0 ${b.w.toFixed(2)} ${ch}`);
   svg.innerHTML=b.parts.map(p=>`<g data-wall="${esc(p.W.id)}" style="cursor:pointer">${p.b.gCov}${p.b.gWall}${p.b.gEl}<g pointer-events="none">${p.b.gRv}</g></g>`).join('')+`<g pointer-events="none">${b.gDim}</g>`;
 }
+/* colori dell'SVG esportato: stesso mondo monocromo dell'app, su foglio bianco */
+const XC={ink:'#0b0d10',acc:'#d42c17',mute:'#4b5158',el:'#b4bac0',cov:'#eceef0'};
 const cleanEl=t=>t.replace(/ class="el" data-id="[^"]*"/g,'').replace(/ style="cursor:pointer"/g,'');
 function exportCont(){
   const ws=contWalls();if(ws.length<2)return null;
-  const sc=+$('#scale').value,s=1000/Math.max(...ws.map(w=>w.H)),c={ink:'#1a1a1a',acc:'#e0331d',mute:'#666666',el:'#d6d9dc',cov:'#fff1a8'};
+  const sc=+$('#scale').value,s=1000/Math.max(...ws.map(w=>w.H)),c=XC;
   const b=buildCont({live:false,s,font:15,gap:30,pad:24,titleH:70,c}),cov=ws.reduce((a,w)=>a+areas(w).cov,0);
   const used={Quote:1,Cartiglio:1},gid=W=>{let n=W.name.normalize('NFD').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_+|_+$/g,'')||'Parete';if(/^\d/.test(n))n='Parete_'+n;let k=n,i=2;while(used[k])k=n+'_'+i++;used[k]=1;return k};
   const t1=`Sviluppo: ${ws.map(w=>w.name).join(' + ')} — larghezza totale ${fmt(b.tot)} cm`,t2=`scala 1:${sc} · quote in cm · area da rivestire totale ${m2(cov)} m²`;
@@ -431,18 +433,18 @@ function exportCont(){
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${wcm}cm" height="${hcm}cm" viewBox="0 0 ${b.w.toFixed(2)} ${b.h.toFixed(2)}">\n`+
   b.parts.map(p=>{const g=gid(p.W);return `<g id="${g}"><g id="${g}_Area_da_rivestire">${p.b.gCov}</g><g id="${g}_Parete">${p.b.gWall}</g><g id="${g}_Ingombri">${cleanEl(p.b.gEl)}</g><g id="${g}_Spessori_rivestiti">${p.b.gRv}</g></g>\n`}).join('')+
   `<g id="Quote">${b.gDim}</g>\n`+
-  `<g id="Cartiglio"><text x="24" y="40" font-family="Archivo, Arial, sans-serif" font-size="24" font-weight="700" fill="#1a1a1a">${esc(t1)}</text><text x="24" y="66" font-family="Archivo, Arial, sans-serif" font-size="15" fill="#666666">${esc(t2)}</text></g>\n</svg>`;
+  `<g id="Cartiglio"><text x="24" y="40" font-family="Archivo, Arial, sans-serif" font-size="24" font-weight="600" fill="#0b0d10">${esc(t1)}</text><text x="24" y="66" font-family="Archivo, Arial, sans-serif" font-size="15" fill="#4b5158">${esc(t2)}</text></g>\n</svg>`;
 }
 function exportSvg(){
   if(cont)return exportCont();
   const W=wall();if(!W.W)return null;
-  const sc=+$('#scale').value,s=1000/Math.max(W.W,W.H),c={ink:'#1a1a1a',acc:'#e0331d',mute:'#666666',el:'#d6d9dc',cov:'#fff1a8'};
+  const sc=+$('#scale').value,s=1000/Math.max(W.W,W.H),c=XC;
   const b=build(W,{live:false,s,font:15,gap:30,pad:24,titleH:70,c}),a=areas(W);
   const t1=`${W.name} — ${sizeTxt(W)}`,t2=`scala 1:${sc} · quote in cm · area da rivestire ${m2(a.cov)} m²`;
   const wcm=(b.w/s/sc).toFixed(2),hcm=(b.h/s/sc).toFixed(2);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${wcm}cm" height="${hcm}cm" viewBox="0 0 ${b.w.toFixed(2)} ${b.h.toFixed(2)}">\n`+
   `<g id="Area_da_rivestire">${b.gCov}</g>\n<g id="Parete">${b.gWall}</g>\n<g id="Ingombri">${b.gEl.replace(/ class="el" data-id="[^"]*"/g,'').replace(/ style="cursor:pointer"/g,'')}</g>\n<g id="Spessori_rivestiti">${b.gRv}</g>\n<g id="Quote">${b.gDim}</g>\n`+
-  `<g id="Cartiglio"><text x="24" y="40" font-family="Archivo, Arial, sans-serif" font-size="24" font-weight="700" fill="#1a1a1a">${esc(t1)}</text><text x="24" y="66" font-family="Archivo, Arial, sans-serif" font-size="15" fill="#666666">${esc(t2)}</text></g>\n</svg>`;
+  `<g id="Cartiglio"><text x="24" y="40" font-family="Archivo, Arial, sans-serif" font-size="24" font-weight="600" fill="#0b0d10">${esc(t1)}</text><text x="24" y="66" font-family="Archivo, Arial, sans-serif" font-size="15" fill="#4b5158">${esc(t2)}</text></g>\n</svg>`;
 }
 function wallTxt(W){const a=areas(W);let t=`${W.name}: ${sizeTxt(W)}\n`;
   for(const e of [...W.els].sort((p,q)=>p.x-q.x))t+=`- ${e.name}: ${fmt(e.w)}×${fmt(e.h)}${e.d?' prof '+fmt(e.d):''} · da sx ${fmt(e.x)} · da dx ${fmt(W.W-e.x-e.w)} · da terra ${fmt(e.y)} · dal soffitto ${fmt(ceilOver(W,e)-e.y-e.h)}${e.cov?' (rivestito)':''}${rvArea(W,e)?' · spessore rivestito ('+rvTxt(e)+') '+m2(rvArea(W,e))+' m²':''}\n`;
