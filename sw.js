@@ -2,7 +2,7 @@
    Pagina dell'app: prima la rete (cosi' una versione nuova si vede subito), con la copia
    in cache se la rete manca o non risponde entro 2 secondi.
    Icone, manifest e font: risposta dalla cache e aggiornamento in background. */
-const CACHE = 'rilievo-v2';
+const CACHE = 'rilievo-v3';
 const SHELL = ['./', './index.html', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
