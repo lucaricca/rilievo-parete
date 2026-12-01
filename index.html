@@ -29,12 +29,12 @@
 --field:light-dark(rgb(255 255 255/.28),rgb(255 255 255/.06));--bar:light-dark(rgb(176 181 187/.82),rgb(20 22 25/.82));--sheet:light-dark(#b4b8bd,#1a1d20)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-body{margin:0;background:var(--bg2);color:var(--ink);font:400 16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;padding-bottom:170px}
+body{margin:0;background:var(--bg2);color:var(--ink);font:400 16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;padding-bottom:110px}
 body::before{content:'';position:fixed;inset:0;z-index:-1;background:linear-gradient(var(--bg) 0,var(--bg) 24%,var(--bg2) 100%)}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:14px max(5vw,16px) 10px}
 h1{font-size:15px;margin:0;flex:0 0 100%;font-weight:500;letter-spacing:.02em;display:flex;align-items:center;gap:12px}
 h1 i{width:26px;height:1px;background:var(--ink);opacity:.7}
-#projBtn{border:0;border-bottom:1px solid var(--line);padding:0 2px;font-size:15px;font-weight:600;letter-spacing:.02em;max-width:70vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#projBtn.none{font-weight:400;color:var(--mute)}
+#projBtn{border:0;border-bottom:1px solid var(--line);padding:0 2px;font-size:15px;font-weight:600;letter-spacing:.02em;max-width:52vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#projBtn.none{font-weight:400;color:var(--mute)}
 #prList button[data-popen]{flex:1;text-align:left;padding:7px 12px;line-height:1.3;border-color:var(--line)}
 select,input,button{font:inherit;font-size:16px;color:inherit}
 select,input[type=text],input[type=number]{background:transparent;border:0;border-bottom:1px solid var(--grid2);border-radius:0;padding:6px 0;min-height:44px}
@@ -83,12 +83,13 @@ code{font-family:"Archivo Narrow",monospace;font-weight:600;border-bottom:1px so
 .photo img{max-width:100%;display:block;margin-top:8px}
 textarea{width:100%;min-height:120px;font:12px/1.4 monospace;background:var(--field);color:var(--ink);border:1px solid var(--grid2);border-radius:0}
 .bar{position:fixed;left:0;right:0;bottom:0;background:var(--bar);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-top:1px solid var(--line);padding:8px max(5vw,12px) max(10px,env(safe-area-inset-bottom));display:grid;gap:8px;z-index:5}
+#msg:empty{display:none}
 #msg{font-size:13px;min-height:20px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mute)}
 #msg.err{color:var(--acc);font-weight:600}#msg.warn{color:var(--acc)}
-.quick{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
-.quick button{flex:none;min-height:34px;padding:0 11px;border-color:var(--line);font-family:"Archivo Narrow",sans-serif;font-size:15px}
 .cmd{display:flex;gap:8px}
-.cmd input{flex:1;font-size:17px;background:var(--field);border:1px solid var(--line);padding:9px 12px}
+.cmd input{flex:1;min-width:0;font-size:17px;padding:6px 0}
+.cmd button[type=submit]{padding:0;width:44px;display:grid;place-items:center;border-color:var(--line)}
+#undoBtn{margin-left:auto;border:0;padding:0;width:44px;min-height:36px;display:grid;place-items:center}
 dialog{border:1px solid var(--grid2);border-radius:0;background:var(--sheet);color:var(--ink);padding:18px;width:min(420px,calc(100vw - 28px));margin-top:9vh;box-shadow:0 30px 60px rgb(0 0 0/.3)}
 dialog{max-height:calc(100dvh - 12vh);overflow-y:auto}
 .presets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -104,7 +105,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </head>
 <body>
 <header>
-  <h1>Rilievo<i></i><button type="button" id="projBtn" aria-label="Progetto: nome ed elenco"></button></h1>
+  <h1>Rilievo<i></i><button type="button" id="projBtn" aria-label="Progetto: nome ed elenco"></button><button type="button" id="undoBtn" aria-label="Annulla l’ultima modifica" title="Annulla l’ultima modifica"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M9 6L4 11l5 5M4 11h10a5.5 5.5 0 0 1 0 11h-3"/></svg></button></h1>
   <select id="wallSel" aria-label="Parete"></select>
   <button type="button" id="addWall" aria-label="Nuova parete o pianta">+</button>
   <button type="button" id="delWall" aria-label="Elimina"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M4 7h16M10 7V4h4v3M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg></button>
@@ -201,11 +202,10 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </main>
 <div class="bar">
   <p id="msg" aria-live="polite"></p>
-  <div class="quick" id="quick"></div>
   <form class="cmd" id="cmdForm">
     <input id="cmd" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="es. tv 120x70 sx 40 terra 95" aria-label="Comando">
     <button type="button" id="mic" hidden aria-label="Detta">Detta</button>
-    <button class="pri" type="submit">Invia</button>
+    <button type="submit" aria-label="Invia"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
   </form>
 </div>
 <dialog id="projDlg" aria-labelledby="projTitle">
@@ -240,7 +240,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='33';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='34';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -722,7 +722,7 @@ function renderAll(){
   const W=wall(),cws=contWalls();if(cws.length<2)cont=false;if(!cont)reord=false;
   {const cb=$('#contBtn');cb.hidden=cws.length<2;cb.textContent=cont?'Parete singola':'Tutte in fila';cb.setAttribute('aria-pressed',cont);
     const pl=isPlan(W)&&!cont;for(const id of['els','editor','wallCard'])$('#'+id).hidden=cont||pl;$('#photoCard').hidden=cont;$('#contCard').hidden=!cont;$('#planCard').hidden=!pl;$('#dxf').hidden=!pl;if(pl)renderPlan(W);
-    {const k=pl?'p':'w',qb=$('#quick');if(qb.dataset.k!==k){qb.dataset.k=k;qb.innerHTML=(pl?QP:Q).map(q=>`<button type="button" data-q="${q}">${q}</button>`).join('');$('#cmd').placeholder=pl?'es. 200 destra 420 destra':'es. tv 120x70 sx 40 terra 95'}}
+    $('#cmd').placeholder=pl?'es. 200 destra 420 destra':'es. tv 120x70 sx 40 terra 95';$('#undoBtn').disabled=!hist.length;
     $('#expNote').textContent=cont?'SVG in scala con tutte le pareti in fila: un gruppo per parete (dentro: area da rivestire, parete, ingombri, spessori rivestiti), più Quote e Cartiglio. Quote in cm.':pl?'SVG in scala (gruppi Superficie, Muri, Aperture, Quote, Testi) per Illustrator; DXF in cm a grandezza reale (layer MURI, APERTURE, QUOTE, TESTI) per AutoCAD e Cinema 4D.':'SVG in scala, con gruppi separati: Area_da_rivestire, Parete, Ingombri, Spessori_rivestiti, Quote. Quote in cm.';
     if(cont){const A=cws.map(areas),sum=k=>A.reduce((a,x)=>a+x[k],0),skip=S.walls.filter(w=>!cws.includes(w)),wr=cws.flatMap(w=>warnings(w).map(x=>w.name+': '+x));
       $('#reordBtn').textContent=reord?'Fatto':'Cambia ordine';
@@ -893,9 +893,8 @@ $('#pkList').addEventListener('change',ev=>{const W=wall(),i=ev.target.dataset.p
 $('#pkList').addEventListener('click',ev=>{const i=ev.target.dataset.del;if(i==null)return;const W=wall(),P=pts(W);push();P.splice(i,1);W.pts=P;fixH(W);commit(W.name+': '+sizeTxt(W))});
 
 /* ---------- command bar ---------- */
-const Q=['x','sx','dx','terra','soffitto','centro','larga','alta','prof','annulla'],QP=['destra','sinistra','chiudi','porta','finestra','lato','togli lato','annulla'];
-$('#quick').addEventListener('click',ev=>{const b=ev.target.closest('[data-q]');if(!b)return;const q=b.dataset.q;if(q==='annulla')return undo();
-  const i=$('#cmd');i.value=(i.value.replace(/\s+$/,'')+(i.value.trim()?' ':'')+q+' ');i.focus()});
+
+$('#undoBtn').addEventListener('click',()=>undo());
 function submit(){const i=$('#cmd'),v=i.value;if(!v.trim())return;if(cont){cont=false;renderAll()}/* i comandi valgono per una parete: si torna alla vista singola */run(v);i.value=''}
 $('#cmdForm').addEventListener('submit',ev=>{ev.preventDefault();submit()});
 
@@ -950,7 +949,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw);
 new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 $('#ver').textContent='versione '+VERSION;
 renderAll();
-say(projEmpty(S)?'Detta le misure della parete, es. 300x270':'Rilievo ripreso da dove eri rimasto');
+
 }
 </script>
 </body>
