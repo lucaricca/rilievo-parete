@@ -90,6 +90,10 @@ textarea{width:100%;min-height:120px;font:12px/1.4 monospace;background:var(--fi
 .cmd{display:flex;gap:8px}
 .cmd input{flex:1;font-size:17px;background:var(--field);border:1px solid var(--line);padding:9px 12px}
 dialog{border:1px solid var(--grid2);border-radius:0;background:var(--sheet);color:var(--ink);padding:18px;width:min(420px,calc(100vw - 28px));margin-top:9vh;box-shadow:0 30px 60px rgb(0 0 0/.3)}
+dialog{max-height:calc(100dvh - 12vh);overflow-y:auto}
+.presets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.presets button{display:grid;gap:6px;padding:10px 6px 8px;min-height:0;border-color:var(--line);font-family:"Archivo Narrow",sans-serif;font-size:13px;line-height:1.15;justify-items:center;align-content:start}
+.presets svg{width:100%;height:auto;display:block}
 dialog::backdrop{background:rgb(0 0 0/.35);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
 dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margin:0}
 #mic.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
@@ -209,9 +213,10 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <dialog id="newDlg" aria-labelledby="newTitle">
   <form method="dialog">
-    <h2 id="newTitle">Che cosa rilevi?</h2>
-    <div class="row"><button type="button" class="pri" data-new="wall">Parete</button><button type="button" data-new="plan">Pianta</button><button type="button" data-new="" style="margin-left:auto">Annulla</button></div>
-    <p class="note">Parete: il prospetto, per la carta da parati. Pianta: la stanza vista dall’alto, lato per lato.</p>
+    <h2 id="newTitle">Nuova parete</h2>
+    <div class="presets" id="presets"></div>
+    <p class="note">Scegli il modello più vicino: le misure sono indicative, poi metti quelle vere. Pianta: la stanza vista dall’alto, lato per lato.</p>
+    <div class="row"><button type="button" data-new="plan">Pianta</button><button type="button" data-new="" style="margin-left:auto">Annulla</button></div>
   </form>
 </dialog>
 <dialog id="addDlg" aria-labelledby="addTitle">
@@ -229,7 +234,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='24';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='25';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -390,6 +395,22 @@ function areas(W){const p=top(W);let tot=0,ex=0,ret=0;for(let i=1;i<p.length;i++
    ops=[{id,name,side: indice del lato,a: distanza dall'inizio del lato,w}], labels=[{id,text}]. Misure interne, angoli a 90°.
    Si parte dall'angolo in alto a sinistra andando verso destra; 'dx' gira in senso orario sullo schermo. */
 const isPlan=W=>!!W&&W.kind==='plan';
+/* modelli di parete (galleria del «+»): misure tipiche, indicative; elementi = [nome, larghezza, altezza, da sinistra, da terra, profondità] */
+const PRESETS=[
+  {n:'Vuota',blank:true,W:400,H:270,els:[]},
+  {n:'Una porta',W:400,H:270,els:[['porta',80,210,60,0]]},
+  {n:'Una finestra',W:400,H:270,els:[['finestra',120,140,140,90]]},
+  {n:'Due finestre',W:450,H:270,els:[['finestra',100,140,70,90],['finestra2',100,140,280,90]]},
+  {n:'Porta e finestra',W:450,H:270,els:[['porta',80,210,50,0],['finestra',120,140,260,90]]},
+  {n:'Parete TV',W:400,H:270,els:[['tv',120,70,140,100],['mobile',180,40,110,20]]},
+  {n:'Mansarda',W:400,H:270,HR:150,els:[]},
+  {n:'Con dente',W:400,H:270,els:[['dente',40,270,360,0,25]]}];
+function presetSvg(p){const r=p.HR??p.H,Y=v=>p.H-v;
+  return `<svg viewBox="-6 -6 ${p.W+12} ${p.H+12}" aria-hidden="true"><path d="M0 ${p.H}V0L${p.W} ${Y(r)}V${p.H}Z" fill="var(--cov)" stroke="var(--ink)" stroke-width="5" vector-effect="non-scaling-stroke" style="stroke-width:1px"${p.blank?' stroke-dasharray="4 3"':''}/>${p.els.map(([n,w,h,x,y])=>`<rect x="${x}" y="${Y(y+h)}" width="${w}" height="${h}" ${COVER.test(n)?'fill="none" stroke="var(--ink)" stroke-dasharray="3 2" vector-effect="non-scaling-stroke" style="stroke-width:1px"':'fill="var(--ink)"'}/>`).join('')}</svg>`}
+function applyPreset(w,p){delete w.pts;delete w.HL;delete w.HR;w.sel=null;
+  if(p.blank){w.W=0;w.H=0;w.els=[];return}
+  w.W=p.W;w.H=p.H;if(p.HR!=null)setH(w,p.H,p.HR);
+  w.els=p.els.map(([name,ew,eh,x,y,d=0])=>({id:uid(),name,w:ew,h:eh,x,y,d,cov:COVER.test(name)}))}
 const DIRS={dx:'dx',destra:'dx',sx:'sx',sinistra:'sx',sin:'sx'},DW={dx:'destra',sx:'sinistra'};
 const PSTOP=new Set(['cm','centimetri','curva','curvo','giro','gira','giri','svolta','svolto','poi','e','ed','a','al','di','da','dal','il','la','lato','muro','vado','verso','metri','largo','larga']);
 const pnum=s=>{const v=parseFloat(s);return String(s).includes('.')&&v<10?Math.round(v*1000)/10:v};/* 4,20 detto senza unità = metri */
@@ -713,9 +734,15 @@ $('#delWall').addEventListener('click',()=>{const W=wall(),full=isPlan(W)?W.side
   S.cur=S.walls[Math.min(i,S.walls.length-1)].id;S.sampleFlag=false;commit(W.name+' eliminata · “annulla” per ripristinare')});
 $('#newDlg').addEventListener('click',ev=>{const b=ev.target.closest('[data-new]');if(!b)return;$('#newDlg').close();const k=b.dataset.new;if(!k)return;cont=false;push();
   const used=new Set(S.walls.map(w=>w.name)),free=f=>{for(let i=0;;i++)if(!used.has(f(i)))return f(i)},cur=wall();
-  const w=k==='plan'?{id:uid(),kind:'plan',name:free(i=>'Pianta '+(i+1)),W:0,H:0,els:[],sel:null,sides:[],ops:[],labels:[]}:{id:uid(),name:free(i=>'Parete '+('ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i]||String(i+1))),W:0,H:0,els:[],sel:null};
-  if(k==='plan'&&!isPlan(cur)&&!cur.W&&!cur.els.length&&!photos[cur.id])S.walls=S.walls.filter(x=>x!==cur);/* parete vuota mai usata: la pianta ne prende il posto */
-  S.walls.push(w);S.cur=w.id;S.sampleFlag=false;commit(k==='plan'?'Nuova pianta: detta i lati, es. 200 destra 420 destra':'Nuova parete: detta le misure, es. 300x270')});
+  const p=k==='wall'?PRESETS[b.dataset.p]:null,empty=!isPlan(cur)&&!cur.W&&!cur.els.length&&!photos[cur.id];
+  let w;
+  if(k==='plan'){w={id:uid(),kind:'plan',name:free(i=>'Pianta '+(i+1)),W:0,H:0,els:[],sel:null,sides:[],ops:[],labels:[]};
+    if(empty)S.walls=S.walls.filter(x=>x!==cur);/* parete vuota mai usata: la pianta ne prende il posto */
+    S.walls.push(w)}
+  else{w=empty?cur:{id:uid(),name:free(i=>'Parete '+('ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i]||String(i+1))),W:0,H:0,els:[],sel:null};/* una parete vuota mai usata prende lei il modello */
+    if(!empty)S.walls.push(w);applyPreset(w,p)}
+  S.cur=w.id;S.sampleFlag=false;commit(k==='plan'?'Nuova pianta: detta i lati, es. 200 destra 420 destra':p.blank?'Nuova parete: detta le misure, es. 300x270':'Modello «'+p.n+'»: misure indicative, metti quelle vere, es. 320x275')});
+$('#presets').innerHTML=PRESETS.map((p,i)=>`<button type="button" data-new="wall" data-p="${i}">${presetSvg(p)}<span>${p.n}</span></button>`).join('');
 $('#planCard').addEventListener('change',ev=>{const P=wall(),e=ev.target;if(!isPlan(P))return;
   if(e.id==='pName'){push();P.name=e.value.trim()||P.name;return commit('Stanza: '+P.name)}
   if(e.dataset.po){const o=P.ops.find(x=>x.id===e.dataset.po),f=parseFloat(String(e.value).replace(',','.'));if(!o||isNaN(f)||(e.dataset.f==='w'&&!(f>0)))return renderAll();
