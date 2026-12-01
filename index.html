@@ -240,7 +240,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='32';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='33';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -733,7 +733,7 @@ function renderAll(){
   {const pb=$('#projBtn');pb.textContent=S.name||'senza nome';pb.classList.toggle('none',!S.name);document.title=(S.name?S.name+' · ':'')+'Rilievo parete'}
   $('#wallSel').innerHTML=S.walls.map(w=>`<option value="${esc(w.id)}"${w.id===W.id?' selected':''}>${esc(w.name)}</option>`).join('');
   $('#sampleNote').hidden=!S.sampleFlag||cont;
-  $('#els').innerHTML=(W.els.map(e=>`<button class="chip${e.id===W.sel?' on':''}" data-sel="${esc(e.id)}">${esc(e.name)}</button>`).join('')||'<p class="note">Nessun elemento. Scrivi per esempio <code>tv 120x70</code> o tieni premuto sulla parete.</p>')+(W.W?'<button class="chip add" data-add>+ Aggiungi</button>':'');
+  $('#els').innerHTML=(W.els.map(e=>`<button class="chip${e.id===W.sel?' on':''}" data-sel="${esc(e.id)}">${esc(e.name)}</button>`).join(''))+(W.W?'<button class="chip add" data-add>+ Aggiungi</button>':'');
   const e=W.els.find(x=>x.id===W.sel);
   $('#editor').innerHTML=e?`<div class="card"><h2>${esc(e.name)}<button id="delEl">Elimina</button></h2><div class="grid">
     ${[['name','Nome','text',e.name],['w','Larghezza',0,e.w],['h','Altezza',0,e.h],['x','Da sinistra',0,e.x],['dx','Da destra',0,W.W-e.x-e.w],['y','Da terra',0,e.y],['tp','Dal soffitto',0,ceilOver(W,e)-e.y-e.h],['d','Spessore / profondità',0,e.d||0]]
