@@ -240,7 +240,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='35';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='36';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -837,7 +837,7 @@ $('#prList').addEventListener('click',ev=>{const o=ev.target.closest('[data-pope
 /* ---------- aggiungi: pressione lunga sulla parete o "+ Aggiungi" ---------- */
 let addPt=null,lpAt=0,lpT=null,lpS=null;
 let addPl=null,pview=null;
-function addSetup(plan){$('#addChips').innerHTML=(plan?['porta','finestra','portafinestra','passaggio']:['quadro','tv','mobile','porta','finestra','presa','dente']).map(n=>`<button type="button" class="chip" data-n="${n}">${n}</button>`).join('');
+function addSetup(plan){$('#addChips').innerHTML=(plan?['porta','finestra','portafinestra','passaggio']:['quadro','tv','mobile','lampada','split','porta','finestra','presa','dente']).map(n=>`<button type="button" class="chip" data-n="${n}">${n}</button>`).join('');
   $('#aH').parentElement.hidden=plan;$('#aW').placeholder=plan?'80':'60';$('#addTitle').textContent=plan?'Aggiungi porta o finestra':'Aggiungi elemento';$('#aName').value='';$('#aW').value='';$('#aH').value=''}
 /* pianta: pt = {side, d} = lato più vicino al punto toccato e distanza dall'inizio di quel lato */
 function openAddPlan(pt){const P=wall();if(!P.sides.length)return say('Prima almeno un lato, es. 420 destra','err');
