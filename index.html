@@ -239,7 +239,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='30';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='31';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -603,6 +603,10 @@ function build(W,o){
   for(const e of W.els)if(!e.cov){const a=cl(e.x,W.W),b=cl(e.x+e.w,W.W),d=cl(e.y,W.H),u=cl(e.y+e.h,ceilOver(W,e));if(b>a&&u>d)cov+=st?`M${X(a)} ${Y(u)}H${X(b)}V${Y(Math.max(d,botAt(W,b)))}L${X(a)} ${Y(Math.max(d,botAt(W,a)))}Z`:`M${X(a)} ${Y(u)}H${X(b)}V${Y(d)}H${X(a)}Z`}
   const gCov=`<path d="${cov}" fill="${c.cov}" fill-rule="evenodd"/>`;
   const gWall=(inv?`<path d="M${X(0)} ${Y(0)}${top0(W).map(p=>`L${X(p[0])} ${Y(p[1])}`).join('')}V${Y(0)}" fill="none" stroke="${c.mute||c.ink}" stroke-width="0.8" stroke-dasharray="5 4"/>`:'')+(sloped(W)||st?`<path d="${outl}" fill="none" stroke="${c.ink}" stroke-width="${o.live?1.6:2.5}"/>`:`<rect x="${X(0)}" y="${Y(W.H)}" width="${+(W.W*s).toFixed(2)}" height="${+(W.H*s).toFixed(2)}" fill="none" stroke="${c.ink}" stroke-width="${o.live?1.6:2.5}"/>`);
+  /* gradini: solo un segno per far capire che è una scala (alzata di circa 17,5 cm, numero indicativo); stanno dalla parte senza carta */
+  let gSt='';if(st){const q=ramp(W),lo=stR?q[1]:q[2],hi=stR?q[2]:q[1],k=Math.min(Math.round(st.h/17.5),Math.floor(st.h*s/4)),ux=(hi[0]-lo[0])/k,uy=st.h/k;
+    if(k>=2){let d=`M${X(lo[0])} ${Y(0)}`;for(let i=1;i<=k;i++)d+=inv?`V${Y(uy*i)}H${X(lo[0]+ux*i)}`:`H${X(lo[0]+ux*i)}V${Y(uy*i)}`;
+      gSt=`<path d="${d}" fill="none" stroke="${c.mute||c.ink}" stroke-width="${o.live?0.9:1.2}" stroke-linejoin="miter"/>`}}
   let gEl='',gDim='',gRv='';
   els.forEach((e,i)=>{
     const sel=o.live&&e.id===W.sel,sc=c.sel||c.acc,blk=sel&&c.sel&&!e.cov,col=sel?sc:(o.live?c.mute:c.ink),x1=X(e.x),x2=X(e.x+e.w),yt=Y(e.y+e.h),yb=Y(e.y),ew=x2-x1,eh=yb-yt;
@@ -643,7 +647,7 @@ function build(W,o){
     +(pk&&!inv?top(W).slice(1).map((q,i)=>dimH(top(W)[i][0],q[0],ty,c.ink)).join(''):'')
     +P.map(q=>ln(X(q.x),Y(q.h),X(q.x),ty+T,c.ink,0.8,'3 3')).join('')
     +UH.map((h,i)=>{const q=P.filter(a=>a.h===h).pop(),cx=X(W.W)+G*(n+2.1+i);return ln(X(q.x),Y(h),cx+T,Y(h),c.ink,0.8,'3 3')+dimV(0,h,cx,c.ink)}).join('');
-  return{gCov,gWall,gEl,gDim,gRv,w:W.W*s+padL+padR,h:W.H*s+padT+padB,s,ox,oy,X,Y,T,dimH,txt,ln};
+  return{gCov,gWall,gSt,gEl,gDim,gRv,w:W.W*s+padL+padR,h:W.H*s+padT+padB,s,ox,oy,X,Y,T,dimH,txt,ln};
 }
 /* tutte le pareti in fila (sviluppo della stanza): stessa scala, pavimento allineato, la parete dopo comincia dove finisce quella prima */
 function buildCont(o){
@@ -671,13 +675,13 @@ function draw(){view=null;pview=null;$('#fig').classList.toggle('cont',cont);if(
   svg.setAttribute('viewBox',`0 0 ${cw} ${ch}`);
   if(!W.W||!W.H){svg.innerHTML=`<text x="${cw/2}" y="${ch/2}" text-anchor="middle" fill="${col('--mute')}" font-size="17" font-family="Archivo, sans-serif">Detta le misure della parete, es. 300x270</text>`;return}
   const b=build(W,{live:true,cw,ch,font:cw<520?11:12.5,gap:cw<520?19:23,pad:10,c:liveColors()});
-  svg.innerHTML=shadow(b.ox+W.W*b.s/2,b.oy+W.H*b.s+9,W.W*b.s*0.54)+b.gCov+b.gWall+b.gEl+`<g pointer-events="none">${b.gRv}</g>`+b.gDim;view={s:b.s,ox:b.ox,oy:b.oy};
+  svg.innerHTML=shadow(b.ox+W.W*b.s/2,b.oy+W.H*b.s+9,W.W*b.s*0.54)+b.gCov+b.gSt+b.gWall+b.gEl+`<g pointer-events="none">${b.gRv}</g>`+b.gDim;view={s:b.s,ox:b.ox,oy:b.oy};
 }
 function drawCont(){
   const svg=$('#svg'),cw=$('#fig').clientWidth,ch=$('#fig').clientHeight;
   const b=buildCont({live:true,cw,ch,font:cw<520?11:12.5,gap:cw<520?19:23,pad:10,c:liveColors()});
   svg.style.width=b.w>cw+1?b.w+'px':'';svg.setAttribute('viewBox',`0 0 ${b.w.toFixed(2)} ${ch}`);
-  svg.innerHTML=b.parts.map(p=>`<g data-wall="${esc(p.W.id)}" style="cursor:pointer">${p.b.gCov}${p.b.gWall}${p.b.gEl}<g pointer-events="none">${p.b.gRv}</g></g>`).join('')+`<g pointer-events="none">${b.gDim}</g>`;
+  svg.innerHTML=b.parts.map(p=>`<g data-wall="${esc(p.W.id)}" style="cursor:pointer">${p.b.gCov}${p.b.gSt}${p.b.gWall}${p.b.gEl}<g pointer-events="none">${p.b.gRv}</g></g>`).join('')+`<g pointer-events="none">${b.gDim}</g>`;
 }
 /* colori dell'SVG esportato: stesso mondo monocromo dell'app, su foglio bianco */
 const XC={ink:'#0b0d10',acc:'#d42c17',mute:'#4b5158',el:'#b4bac0',cov:'#eceef0'};
@@ -690,7 +694,7 @@ function exportCont(){
   const t1=`${pj()}Sviluppo: ${ws.map(w=>w.name).join(' + ')} — larghezza totale ${fmt(b.tot)} cm`,t2=`scala 1:${sc} · quote in cm · area da rivestire totale ${m2(cov)} m²`;
   const wcm=(b.w/s/sc).toFixed(2),hcm=(b.h/s/sc).toFixed(2);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${wcm}cm" height="${hcm}cm" viewBox="0 0 ${b.w.toFixed(2)} ${b.h.toFixed(2)}">\n`+
-  b.parts.map(p=>{const g=gid(p.W);return `<g id="${g}"><g id="${g}_Area_da_rivestire">${p.b.gCov}</g><g id="${g}_Parete">${p.b.gWall}</g><g id="${g}_Ingombri">${cleanEl(p.b.gEl)}</g><g id="${g}_Spessori_rivestiti">${p.b.gRv}</g></g>\n`}).join('')+
+  b.parts.map(p=>{const g=gid(p.W);return `<g id="${g}"><g id="${g}_Area_da_rivestire">${p.b.gCov}</g><g id="${g}_Parete">${p.b.gWall}</g>${p.b.gSt?`<g id="${g}_Gradini">${p.b.gSt}</g>`:''}<g id="${g}_Ingombri">${cleanEl(p.b.gEl)}</g><g id="${g}_Spessori_rivestiti">${p.b.gRv}</g></g>\n`}).join('')+
   `<g id="Quote">${b.gDim}</g>\n`+
   `<g id="Cartiglio"><text x="24" y="40" font-family="Archivo, Arial, sans-serif" font-size="24" font-weight="600" fill="#0b0d10">${esc(t1)}</text><text x="24" y="66" font-family="Archivo, Arial, sans-serif" font-size="15" fill="#4b5158">${esc(t2)}</text></g>\n</svg>`;
 }
@@ -703,7 +707,7 @@ function exportSvg(){
   const t1=`${pj()}${W.name} — ${sizeTxt(W)}`,t2=`scala 1:${sc} · quote in cm · area da rivestire ${m2(a.cov)} m²`;
   const wcm=(b.w/s/sc).toFixed(2),hcm=(b.h/s/sc).toFixed(2);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${wcm}cm" height="${hcm}cm" viewBox="0 0 ${b.w.toFixed(2)} ${b.h.toFixed(2)}">\n`+
-  `<g id="Area_da_rivestire">${b.gCov}</g>\n<g id="Parete">${b.gWall}</g>\n<g id="Ingombri">${b.gEl.replace(/ class="el" data-id="[^"]*"/g,'').replace(/ style="cursor:pointer"/g,'')}</g>\n<g id="Spessori_rivestiti">${b.gRv}</g>\n<g id="Quote">${b.gDim}</g>\n`+
+  `<g id="Area_da_rivestire">${b.gCov}</g>\n<g id="Parete">${b.gWall}</g>\n${b.gSt?`<g id="Gradini">${b.gSt}</g>\n`:''}<g id="Ingombri">${b.gEl.replace(/ class="el" data-id="[^"]*"/g,'').replace(/ style="cursor:pointer"/g,'')}</g>\n<g id="Spessori_rivestiti">${b.gRv}</g>\n<g id="Quote">${b.gDim}</g>\n`+
   `<g id="Cartiglio"><text x="24" y="40" font-family="Archivo, Arial, sans-serif" font-size="24" font-weight="600" fill="#0b0d10">${esc(t1)}</text><text x="24" y="66" font-family="Archivo, Arial, sans-serif" font-size="15" fill="#4b5158">${esc(t2)}</text></g>\n</svg>`;
 }
 function wallTxt(W){const a=areas(W);let t=`${W.name}: ${sizeTxt(W)}\n`;
