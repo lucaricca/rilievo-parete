@@ -234,7 +234,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='25';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='26';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -244,6 +244,8 @@ const COVER=/^(dente|pilastro|nicchia|rientranza|trave|lesena|sporgenza)/;
 /* spessore da rivestire (imbotte di finestre e rientranze, fianchi dei denti): e.rv = {s: fianchi, t: lato sopra, b: lato sotto}.
    Se l'utente non ha scelto, vale un default dal nome: finestre e rientranze fianchi + sopra, denti e pilastri solo fianchi, il resto niente. */
 const RECESS=/^(finestra|nicchia|rientranza|vano|imbotte)/;
+/* e.out: true = sporge dal muro (dente, pilastro, parete in cartongesso), false = rientra (nicchia, finestra). Senza scelta decide il nome. */
+const outOf=e=>e.out??!RECESS.test(e.name);
 const rvOf=e=>e.rv||(RECESS.test(e.name)?{s:true,t:true,b:false}:e.cov?{s:true,t:false,b:false}:{s:false,t:false,b:false});
 function rvArea(W,e){const d=e.d||0;if(!d)return 0;const r=rvOf(e),w=Math.max(0,Math.min(e.x+e.w,W.W)-Math.max(e.x,0)),h=Math.max(0,Math.min(e.y+e.h,ceilOver(W,e))-Math.max(e.y,0));
   return d*((r.s?2*h:0)+(r.t?w:0)+(r.b?w:0))}
@@ -308,6 +310,9 @@ function run(raw){
   m=t.match(/^(senza\s+imbotte|imbotte)\s+(.+)$/);
   if(m&&findEl(W,m[2])){const e=findEl(W,m[2]),on=!m[1].startsWith('senza');push();e.rv=on?{s:true,t:true,b:false}:{s:false,t:false,b:false};W.sel=e.id;
     return commit(e.name+(on?(e.d?': imbotte rivestito (fianchi + sopra), '+m2(rvArea(W,e))+' m²':': imbotte da rivestire, ora dimmi lo spessore, es. prof 30'):': spessore non conteggiato'))}
+  {let q=t.match(/^(sporge|rientra)(?:\s+(.+))?$/),k,nm;if(q){k=q[1];nm=q[2]}else if(q=t.match(/^(.+?)\s+(sporge|rientra)$/)){k=q[2];nm=q[1]}
+   if(k){const e=nm?findEl(W,nm):W.els.find(x=>x.id===W.sel);
+    if(e){push();e.out=k==='sporge';W.sel=e.id;return commit(e.name+(e.out?': sporge dal muro':': rientra nel muro'))}}}
   m=t.match(/^(rivesti|escludi)\s+(.+)$/);
   if(m){const e=findEl(W,m[2]);if(!e)return say('Non trovo “'+m[2]+'”','err');push();e.cov=m[1]==='rivesti';W.sel=e.id;return commit(e.name+(e.cov?': la carta ci passa sopra':': escluso dall’area da rivestire'))}
   const sl={};
@@ -571,11 +576,17 @@ function build(W,o){
     gEl+='</g>';
     /* imbotte rivestito: fascia in prospettiva sui lati dello spessore in cui passa la carta (indicativa, non in scala) */
     const rv=rvOf(e);if((e.d||0)>0&&(rv.s||rv.t||rv.b)&&ew>8&&eh>8){
-      const i=Math.max(3,Math.min(e.d*s*0.5,ew*0.22,eh*0.22)),r=v=>+v.toFixed(2),a=r(x1+i),b=r(x2-i),t=r(yt+i),u=r(yb-i);
-      const P=q=>`<polygon points="${q}" fill="${c.cov}" stroke="${c.ink}" stroke-width="0.8" stroke-linejoin="round"/>`;
+      const r=v=>+v.toFixed(2),P=q=>`<polygon points="${q}" fill="${c.cov}" stroke="${c.ink}" stroke-width="0.8" stroke-linejoin="round"/>`;
+      if(outOf(e)){/* sporge: i lati dello spessore si aprono verso l'esterno dell'elemento, come un cartone aperto; un fianco contro il bordo della parete non si disegna */
+        const k=Math.min(e.d*s*0.5,eh*0.3),f=m=>Math.min(k,m),iL=f(x1-X(0)),iR=f(X(W.W)-x2),iT=f(yt-Y(ceilOver(W,e))),iB=f(Y(0)-yb),m=Math.min(k,ew*0.3);
+        if(rv.s&&iL>=3)gRv+=P(`${x1},${yt} ${r(x1-iL)},${r(yt+iL*.6)} ${r(x1-iL)},${r(yb-iL*.6)} ${x1},${yb}`);
+        if(rv.s&&iR>=3)gRv+=P(`${x2},${yt} ${r(x2+iR)},${r(yt+iR*.6)} ${r(x2+iR)},${r(yb-iR*.6)} ${x2},${yb}`);
+        if(rv.t&&iT>=3)gRv+=P(`${x1},${yt} ${x2},${yt} ${r(x2-Math.min(m,iT)*.6)},${r(yt-iT)} ${r(x1+Math.min(m,iT)*.6)},${r(yt-iT)}`);
+        if(rv.b&&iB>=3)gRv+=P(`${x1},${yb} ${x2},${yb} ${r(x2-Math.min(m,iB)*.6)},${r(yb+iB)} ${r(x1+Math.min(m,iB)*.6)},${r(yb+iB)}`)}
+      else{const i=Math.max(3,Math.min(e.d*s*0.5,ew*0.22,eh*0.22)),a=r(x1+i),b=r(x2-i),t=r(yt+i),u=r(yb-i);
       if(rv.s)gRv+=P(`${x1},${yt} ${a},${t} ${a},${u} ${x1},${yb}`)+P(`${x2},${yt} ${b},${t} ${b},${u} ${x2},${yb}`);
       if(rv.t)gRv+=P(`${x1},${yt} ${x2},${yt} ${b},${t} ${a},${t}`);
-      if(rv.b)gRv+=P(`${x1},${yb} ${x2},${yb} ${b},${u} ${a},${u}`)}
+      if(rv.b)gRv+=P(`${x1},${yb} ${x2},${yb} ${b},${u} ${a},${u}`)}}
     const ci=chain.indexOf(e);if(ci<0)return;const ry=Y(0)+G*(ci+1.1),cx=X(W.W)+G*(ci+1.1),ce=Math.max(0,ceilOver(W,e));
     const hz=ln(x1,yb,x1,ry+T,col,0.8,'3 3')+ln(x2,yb,x2,ry+T,col,0.8,'3 3')
       +dimH(0,cl(e.x,W.W),ry,col)+dimH(cl(e.x,W.W),cl(e.x+e.w,W.W),ry,col)+dimH(cl(e.x+e.w,W.W),W.W,ry,col);
@@ -684,7 +695,7 @@ function renderAll(){
   $('#editor').innerHTML=e?`<div class="card"><h2>${esc(e.name)}<button id="delEl">Elimina</button></h2><div class="grid">
     ${[['name','Nome','text',e.name],['w','Larghezza',0,e.w],['h','Altezza',0,e.h],['x','Da sinistra',0,e.x],['dx','Da destra',0,W.W-e.x-e.w],['y','Da terra',0,e.y],['tp','Dal soffitto',0,ceilOver(W,e)-e.y-e.h],['d','Spessore / profondità',0,e.d||0]]
      .map(([k,l,ty,v])=>`<label>${l}${ty?'':' cm'}<input data-k="${k}" type="${ty||'number'}" ${ty?'':'inputmode="decimal" step="any"'} value="${ty?esc(v):+(+v).toFixed(1)}"></label>`).join('')}</div>
-    ${e.d>0?`<div data-rvbox style="background:var(--cov);color:var(--ink);padding:10px 12px"><p style="margin:0 0 6px;font-size:14px">Spessore di ${fmt(e.d)} cm da rivestire (imbotte, fianchi): <b>${m2(rvArea(W,e))} m²</b></p><div class="row" style="gap:8px 18px">${[['s','Fianchi'],['t','Sopra'],['b','Sotto']].map(([k,l])=>`<label class="chk"><input type="checkbox" data-rv="${k}"${rvOf(e)[k]?' checked':''}> ${l}</label>`).join('')}</div></div>`:''}
+    ${e.d>0?`<div data-rvbox style="background:var(--cov);color:var(--ink);padding:10px 12px"><p style="margin:0 0 6px;font-size:14px">Spessore di ${fmt(e.d)} cm da rivestire (imbotte, fianchi): <b>${m2(rvArea(W,e))} m²</b></p><div class="row" style="gap:8px 18px">${[['s','Fianchi'],['t','Sopra'],['b','Sotto']].map(([k,l])=>`<label class="chk"><input type="checkbox" data-rv="${k}"${rvOf(e)[k]?' checked':''}> ${l}</label>`).join('')}</div><div class="row" style="gap:8px 18px;margin-top:8px">${[[1,'Sporge dal muro'],[0,'Rientra nel muro']].map(([v,l])=>`<label class="chk"><input type="radio" name="outEl" data-out="${v}"${outOf(e)==!!v?' checked':''}> ${l}</label>`).join('')}</div></div>`:''}
     ${relUI(W,e)}
     <label class="chk"><input type="checkbox" id="covEl"${e.cov?' checked':''}> La carta ci passa sopra (dente, pilastro)</label></div>`:'';
   $('#wallTitle').textContent=W.name;$('#wName').value=W.name;$('#wW').value=W.W||'';$('#wH').value=(sloped(W)?hL(W):W.H)||'';$('#wHR').value=sloped(W)?hR(W):'';{const P=pts(W),rb=$('#roofBox');if(sloped(W)||rb.dataset.wall!==W.id)rb.open=sloped(W);rb.dataset.wall=W.id;
@@ -707,6 +718,7 @@ $('#contWalls').addEventListener('click',ev=>{const mv=ev.target.closest('[data-
   const b=ev.target.closest('[data-open]');if(b)openWall(b.dataset.open)});
 $('#svg').addEventListener('click',ev=>{if(cont){const g=ev.target.closest('[data-wall]');if(g)openWall(g.dataset.wall);return}if(Date.now()-lpAt<800)return;const g=ev.target.closest('[data-id]');const W=wall();W.sel=g?g.dataset.id:null;save();renderAll();if(g)say('Selezionato: '+(W.els.find(x=>x.id===W.sel)||{}).name+' — ora i comandi senza nome valgono per lui')});
 $('#editor').addEventListener('change',ev=>{if(ev.target.closest('[data-rel]'))return;const W=wall(),e=W.els.find(x=>x.id===W.sel);if(!e)return;push();
+  if(ev.target.dataset.out){e.out=ev.target.dataset.out==='1';return commit(e.name+(e.out?': sporge dal muro':': rientra nel muro'))}
   if(ev.target.dataset.rv){e.rv={...rvOf(e),[ev.target.dataset.rv]:ev.target.checked};return commit(e.name+': spessore rivestito '+(rvTxt(e)?'('+rvTxt(e)+') '+m2(rvArea(W,e))+' m²':'nessuno'))}
   if(ev.target.id==='covEl'){e.cov=ev.target.checked;return commit(e.name+(e.cov?' rivestito':' escluso'))}
   const k=ev.target.dataset.k,v=ev.target.value;if(!k)return;
