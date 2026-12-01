@@ -145,8 +145,8 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
         <p class="note">Colmo = punto in cui il soffitto cambia pendenza: uno per il tetto a punta, due per quello a trapezio. Le altezze si misurano da terra.</p>
       </div></details>
       <details id="stBox"><summary>Scala (parete tagliata in basso)</summary><div style="display:grid;gap:12px;margin-top:10px">
-        <div class="grid"><label>Arriva ad altezza cm<input type="number" inputmode="decimal" step="any" id="stH" placeholder="nessuna scala"></label><label>Sale verso<select id="stS"><option value="dx">destra</option><option value="sx">sinistra</option></select></label><label>Parte a cm dal muro<input type="number" inputmode="decimal" step="any" id="stA" placeholder="0"></label><label>Pianerottolo in cima cm<input type="number" inputmode="decimal" step="any" id="stP" placeholder="0"></label></div>
-        <p class="note">La carta sta sopra la rampa: tutte le altezze, anche «da terra» degli elementi, si misurano dal pavimento in fondo alla scala. Per toglierla svuota l’altezza.</p>
+        <div class="grid"><label>Muretto sopra la scala cm<input type="number" inputmode="decimal" step="any" id="stR" placeholder="in cima"></label><label>oppure arriva ad altezza cm<input type="number" inputmode="decimal" step="any" id="stH" placeholder="da terra"></label><label>Sale verso<select id="stS"><option value="dx">destra</option><option value="sx">sinistra</option></select></label><label>Parte a cm dal muro<input type="number" inputmode="decimal" step="any" id="stA" placeholder="0"></label><label>Pianerottolo in cima cm<input type="number" inputmode="decimal" step="any" id="stP" placeholder="0"></label><label>Carta<select id="stI"><option value="0">sopra la scala</option><option value="1">sotto la scala</option></select></label></div>
+        <p class="note">Basta una delle due misure: il muretto che resta sopra la scala, misurato in cima, oppure l’altezza a cui arriva la scala; l’altra si calcola da sola. Le altezze «da terra» degli elementi si misurano dal pavimento in fondo alla scala. Per togliere la scala svuota le due misure.</p>
       </div></details>
       <div class="stats" id="stats"></div>
       <p class="note" id="warn"></p>
@@ -177,7 +177,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
         <li><code>300x270</code> o <code>parete 300 per 270</code>: misure parete</li>
         <li><code>spiovente 270 180</code>: soffitto inclinato, altezza 270 al muro sinistro e 180 al destro (oppure <code>alta sx 270</code>, <code>alta dx 180</code>, o i due campi altezza nella scheda Parete). <code>300x270</code> la riporta rettangolare</li>
         <li><code>colmo 320 centro</code> / <code>colmo 320 sx 150</code>: tetto a due falde, punto più alto a 320 cm (al centro, o a 150 dal muro sinistro). Tutto insieme: <code>spiovente 200 320 200</code> = sinistra, colmo al centro, destra. Un secondo <code>colmo …</code> in un’altra posizione ne aggiunge un altro (tetto a trapezio: <code>colmo 320 sx 100</code> poi <code>colmo 320 sx 300</code>). <code>togli colmo</code> li elimina tutti, <code>togli colmo 2</code> solo il secondo da sinistra</li>
-        <li><code>scala 270 dx</code>: parete di una scala, tagliata in basso dalla rampa che sale verso destra fino a 270 cm. <code>scala 270 dx da 50 piano 80</code>: la rampa parte a 50 cm dal muro e in cima c’è un pianerottolo di 80. <code>togli scala</code> la elimina</li>
+        <li><code>scala 270 dx</code>: parete di una scala, tagliata in basso dalla rampa che sale verso destra fino a 270 cm. <code>scala 270 dx da 50 piano 80</code>: la rampa parte a 50 cm dal muro e in cima c’è un pianerottolo di 80. <code>scala muretto 30 dx</code>: al posto dell’altezza di arrivo, il muro che resta sopra la scala in cima. <code>rivesti sotto scala</code> / <code>rivesti sopra scala</code>: quale parte prende la carta. <code>togli scala</code> la elimina</li>
         <li><code>tv 120x70</code>: crea o ridimensiona un elemento (qualsiasi nome: mobile, finestra, porta, dente, presa…)</li>
         <li><code>tv sx 40</code> / <code>tv 40 da sinistra</code>: distanza dal muro sinistro</li>
         <li><code>dx 30</code>: distanza dal muro destro</li>
@@ -239,7 +239,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='29';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='30';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -272,17 +272,22 @@ const hL=W=>W.HL??W.H,hR=W=>W.HR??W.H,pts=W=>(W.pts||[]).filter(p=>p.x>0&&p.x<W.
 const sloped=W=>hasPk(W)||hL(W)!==hR(W);
 /* scala: la parete è tagliata in basso dalla rampa. W.st = {h: altezza a cui arriva, side: 'dx'|'sx' lato verso cui sale,
    a: distanza dal muro basso a cui parte la rampa, p: pianerottolo in cima}. bot(W) = profilo del pavimento da sinistra, botAt = altezza del pavimento in x */
-const stOf=W=>{const t=W.st;if(!t||!(t.h>0)||!W.W)return null;const a=Math.max(0,Math.min(W.W,t.a||0)),p=Math.max(0,Math.min(W.W-a,t.p||0));return{h:t.h,side:t.side==='sx'?'sx':'dx',a,p}};
-const bot=W=>{const t=stOf(W);if(!t)return[[0,0],[W.W,0]];
-  return t.side==='dx'?[[0,0],[t.a,0],[W.W-t.p,t.h],[W.W,t.h]]:[[0,t.h],[t.p,t.h],[W.W-t.a,0],[W.W,0]]};
+/* st.r (muretto che resta sopra la scala, in cima) al posto di st.h: l'altezza di arrivo si ricava dal soffitto. st.inv: si riveste la parte SOTTO la rampa
+   (allora la rampa fa da soffitto: top(W) = rampa, bot(W) = pavimento piano) */
+const stH=W=>{const t=W.st;return t.r!=null?(t.side==='sx'?hL(W):hR(W))-t.r:t.h};
+const stOf=W=>{const t=W.st;if(!t||!W.W)return null;const h=stH(W);if(!(h>0))return null;const a=Math.max(0,Math.min(W.W,t.a||0)),p=Math.max(0,Math.min(W.W-a,t.p||0));return{h,side:t.side==='sx'?'sx':'dx',a,p,inv:!!t.inv}};
+const ramp=W=>{const t=stOf(W);return t.side==='dx'?[[0,0],[t.a,0],[W.W-t.p,t.h],[W.W,t.h]]:[[0,t.h],[t.p,t.h],[W.W-t.a,0],[W.W,0]]};
+const top=W=>{const t=stOf(W);return t&&t.inv?ramp(W):top0(W)};
+const bot=W=>{const t=stOf(W);return !t||t.inv?[[0,0],[W.W,0]]:ramp(W)};
 const botAt=(W,x)=>{const p=bot(W);x=Math.max(0,Math.min(W.W,x));
   for(let i=1;i<p.length;i++)if(x<=p[i][0]){const a=p[i-1],b=p[i];return b[0]===a[0]?Math.max(a[1],b[1]):a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0])}
   return p[p.length-1][1]};
 const floorUnder=(W,e)=>Math.max(botAt(W,e.x),botAt(W,e.x+e.w));
-const stTxt=W=>{const t=stOf(W);return t?' · scala: sale verso '+(t.side==='dx'?'destra':'sinistra')+' fino a '+fmt(t.h)+' cm'+(t.a?', parte a '+fmt(t.a)+' dal muro':'')+(t.p?', pianerottolo '+fmt(t.p):''):''};
+const stTxt=W=>{const t=stOf(W);return t?' · scala: sale verso '+(t.side==='dx'?'destra':'sinistra')+' fino a '+fmt(t.h)+' cm'+(W.st.r!=null?' (muretto sopra '+fmt(W.st.r)+')':'')+(t.inv?', si riveste la parte sotto':'')+(t.a?', parte a '+fmt(t.a)+' dal muro':'')+(t.p?', pianerottolo '+fmt(t.p):''):''};
 const stErr=W=>{const t=W.st;if(!t||!W.W)return'';if((t.a||0)+(t.p||0)>=W.W)return'la scala non sta nella larghezza della parete (partenza + pianerottolo = '+fmt((t.a||0)+(t.p||0))+' cm)';
-  if(t.h>=(t.side==='sx'?hL(W):hR(W)))return'la scala arriva a '+fmt(t.h)+' cm, più in alto del soffitto da quel lato';return''};
-const top=W=>[[0,hL(W)],...pts(W).map(p=>[p.x,p.h]),[W.W,hR(W)]];
+  const h=stH(W);if(!(h>0))return'il muretto sopra la scala ('+fmt(t.r)+' cm) è alto quanto la parete o di più';
+  if(h>=(t.side==='sx'?hL(W):hR(W)))return'la scala arriva a '+fmt(h)+' cm, più in alto del soffitto da quel lato';return''};
+const top0=W=>[[0,hL(W)],...pts(W).map(p=>[p.x,p.h]),[W.W,hR(W)]];
 const hAt=(W,x)=>{const p=top(W);x=Math.max(0,Math.min(W.W,x));
   for(let i=1;i<p.length;i++)if(x<=p[i][0]){const a=p[i-1],b=p[i];return b[0]===a[0]?b[1]:a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0])}
   return p[p.length-1][1]};
@@ -326,11 +331,12 @@ function run(raw){
     if(mc[1]&&!P[mc[1]-1])return say('Non trovo il colmo '+mc[1]+': ce ne sono '+P.length,'err');push();if(mc[1]){P.splice(mc[1]-1,1);W.pts=P}else delete W.pts;fixH(W);return commit(W.name+': '+sizeTxt(W))}}
   if(!findEl(W,'scala')){/* scala: «scala 150 dx», «scala 150 dx da 100 piano 80», «togli scala» (se c'è un elemento chiamato scala, vale lui) */
     if(/^(?:elimina|cancella|togli|rimuovi|senza)\s+scala$/.test(t)){if(!W.st)return say('Questa parete non ha la scala','err');push();delete W.st;return commit(W.name+': scala tolta')}
-    const ms=t.match(/^scala(?:\s+(?:alta|altezza|sale|a))?\s+(\d+(?:\.\d+)?)(?:\s+(?:sale\s+)?(?:verso\s+|a\s+)?(sx|sinistra|sin|dx|destra))?(?:\s+(?:da|parte(?:\s+(?:a|da))?)\s+(\d+(?:\.\d+)?))?(?:\s+(?:piano|pianerottolo)\s+(\d+(?:\.\d+)?))?$/);
+    {const mi=t.match(/^(?:rivesti\s+)?(sopra|sotto)\s+(?:la\s+)?scala$|^(?:rivesti\s+)?scala\s+(sopra|sotto)$/);if(mi){if(!W.st)return say('Questa parete non ha la scala: es. scala muretto 30 dx','err');push();W.st.inv=(mi[1]||mi[2])==='sotto';return commit(W.name+': si riveste la parte '+(W.st.inv?'sotto':'sopra')+' la scala')}}
+    const ms=t.match(/^scala(?:\s+(alta|altezza|sale|a|muretto|resta|restano|rimane|rimangono))?\s+(\d+(?:\.\d+)?)(?:\s+(?:sale\s+)?(?:verso\s+|a\s+)?(sx|sinistra|sin|dx|destra))?(?:\s+(?:da|parte(?:\s+(?:a|da))?)\s+(\d+(?:\.\d+)?))?(?:\s+(?:piano|pianerottolo)\s+(\d+(?:\.\d+)?))?$/);
     if(ms){if(!W.W)return say('Prima le misure della parete, es. 400x520','err');const o=W.st||{};push();
-      W.st={h:+ms[1],side:ms[2]?(ms[2][0]==='s'?'sx':'dx'):o.side||'dx',a:ms[3]!=null?+ms[3]:o.a||0,p:ms[4]!=null?+ms[4]:o.p||0};
+      W.st={[/^(muretto|res|rim)/.test(ms[1]||'')?'r':'h']:+ms[2],side:ms[3]?(ms[3][0]==='s'?'sx':'dx'):o.side||'dx',a:ms[4]!=null?+ms[4]:o.a||0,p:ms[5]!=null?+ms[5]:o.p||0,inv:!!o.inv};
       const er=stErr(W);return commit(W.name+': '+sizeTxt(W)+(er?' · attenzione: '+er:''))}
-    if(/^scala(\s|$)/.test(t)&&!/\d\s*(x|per|\*|×)\s*\d/.test(t))return say('Scala: dimmi a che altezza arriva e verso dove sale, es. scala 150 dx','err')}
+    if(/^scala(\s|$)/.test(t)&&!/\d\s*(x|per|\*|×)\s*\d/.test(t))return say('Scala: dimmi a che altezza arriva e verso dove sale, es. scala 270 dx, oppure il muretto che resta in cima: scala muretto 30 dx','err')}
   let m=t.match(/^(elimina|cancella|togli|rimuovi)\s+(.+)$/);
   if(m){const e=findEl(W,m[2]);if(!e)return say('Non trovo “'+m[2]+'”','err');push();W.els=W.els.filter(x=>x!==e);if(W.sel===e.id)W.sel=null;return commit(e.name+' eliminato')}
   m=t.match(/^(senza\s+imbotte|imbotte)\s+(.+)$/);
@@ -580,7 +586,7 @@ function renderPlan(P){const g=planGeo(P),sel=(s,v)=>s.t===v?' selected':'';
 /* ---------- drawing ---------- */
 function build(W,o){
   const F=o.font,G=o.gap,c=o.c,els=[...W.els].sort((a,b)=>a.x-b.x||a.y-b.y),selE=o.live&&els.find(e=>e.id===W.sel),chain=selE?[selE]:els,n=chain.length;
-  const padL=o.pad+G*1.8,padT=o.pad+G*(hasPk(W)?2.8:1.8)+(o.titleH||0),st=stOf(W),stR=st&&st.side==='dx',padR=o.pad+G*(n+0.9+(sloped(W)||stR?1:0)+new Set(pts(W).map(p=>p.h)).size),padB=o.pad+G*(n+0.9+(st&&!o.cont?1:0));
+  const padL=o.pad+G*1.8,padT=o.pad+G*(hasPk(W)?2.8:1.8)+(o.titleH||0),st=stOf(W),stR=st&&st.side==='dx',inv=st&&st.inv,padR=o.pad+G*(n+0.9+(sloped(W)||stR?1:0)+new Set(pts(W).map(p=>p.h)).size),padB=o.pad+G*(n+0.9+(st&&!o.cont?1:0));
   let s,ox,oy;
   if(o.live){s=Math.max(0.02,Math.min((o.cw-padL-padR)/W.W,(o.ch-padT-padB)/W.H));
     ox=padL+(o.cw-(W.W*s+padL+padR))/2;oy=padT+(o.ch-(W.H*s+padT+padB))/2}
@@ -596,7 +602,7 @@ function build(W,o){
   const tp=top(W).map(p=>`L${X(p[0])} ${Y(p[1])}`).join('');const bp=bot(W).reverse().map(p=>`L${X(p[0])} ${Y(p[1])}`).join(''),outl=`M${X(0)} ${Y(botAt(W,0))}${tp}${bp}Z`;let cov=outl;
   for(const e of W.els)if(!e.cov){const a=cl(e.x,W.W),b=cl(e.x+e.w,W.W),d=cl(e.y,W.H),u=cl(e.y+e.h,ceilOver(W,e));if(b>a&&u>d)cov+=st?`M${X(a)} ${Y(u)}H${X(b)}V${Y(Math.max(d,botAt(W,b)))}L${X(a)} ${Y(Math.max(d,botAt(W,a)))}Z`:`M${X(a)} ${Y(u)}H${X(b)}V${Y(d)}H${X(a)}Z`}
   const gCov=`<path d="${cov}" fill="${c.cov}" fill-rule="evenodd"/>`;
-  const gWall=sloped(W)||st?`<path d="${outl}" fill="none" stroke="${c.ink}" stroke-width="${o.live?1.6:2.5}"/>`:`<rect x="${X(0)}" y="${Y(W.H)}" width="${+(W.W*s).toFixed(2)}" height="${+(W.H*s).toFixed(2)}" fill="none" stroke="${c.ink}" stroke-width="${o.live?1.6:2.5}"/>`;
+  const gWall=(inv?`<path d="M${X(0)} ${Y(0)}${top0(W).map(p=>`L${X(p[0])} ${Y(p[1])}`).join('')}V${Y(0)}" fill="none" stroke="${c.mute||c.ink}" stroke-width="0.8" stroke-dasharray="5 4"/>`:'')+(sloped(W)||st?`<path d="${outl}" fill="none" stroke="${c.ink}" stroke-width="${o.live?1.6:2.5}"/>`:`<rect x="${X(0)}" y="${Y(W.H)}" width="${+(W.W*s).toFixed(2)}" height="${+(W.H*s).toFixed(2)}" fill="none" stroke="${c.ink}" stroke-width="${o.live?1.6:2.5}"/>`);
   let gEl='',gDim='',gRv='';
   els.forEach((e,i)=>{
     const sel=o.live&&e.id===W.sel,sc=c.sel||c.acc,blk=sel&&c.sel&&!e.cov,col=sel?sc:(o.live?c.mute:c.ink),x1=X(e.x),x2=X(e.x+e.w),yt=Y(e.y+e.h),yb=Y(e.y),ew=x2-x1,eh=yb-yt;
@@ -627,14 +633,14 @@ function build(W,o){
       +dimV(0,cl(e.y,ce),cx,col)+dimV(cl(e.y,ce),cl(e.y+e.h,ce),cx,col)+dimV(cl(e.y+e.h,ce),ce,cx,col)
       +(n>1?txt(cx,Y(W.H)-8-(ci%2)*F,e.name.slice(0,5),col,'middle',0,F*0.8):'')+'</g>';
   });
-  const P=pts(W),pk=P.length>0,ty=Y(W.H)-G*1.1,UH=[...new Set(P.map(p=>p.h))];
+  const P=inv?[]:pts(W),pk=P.length>0,ty=Y(W.H)-G*1.1,UH=[...new Set(P.map(p=>p.h))];
   if(o.cont){/* vista in fila: larghezza in alto (o.ty) e altezze scritte in verticale accanto agli angoli e ai colmi */
     const hl=(x,h)=>txt(x,Y(h)+8,'h '+fmt(h),c.ink,'end',1,F*0.9);
     gDim+=dimH(0,W.W,o.ty,c.ink)+(o.prevH===hL(W)?'':hl(X(0)+F+3,hL(W)))+P.map(q=>hl(X(q.x)+F*0.35,q.h)).join('')+hl(X(W.W)-4,hR(W))}
-  else gDim+=dimH(0,W.W,pk?ty-G:ty,c.ink)+(st&&!stR?dimV(0,st.h,X(0)-G*1.1,c.ink)+dimV(st.h,hL(W),X(0)-G*1.1,c.ink):dimV(0,hL(W),X(0)-G*1.1,c.ink))
-    +(stR?dimV(0,st.h,X(W.W)+G*(n+1.1),c.ink)+dimV(st.h,hR(W),X(W.W)+G*(n+1.1),c.ink)+ln(X(W.W),Y(0),X(W.W)+G*(n+1.1)+T,Y(0),c.ink,0.8,'3 3'):sloped(W)?dimV(0,hR(W),X(W.W)+G*(n+1.1),c.ink):'')
-    +(st?(()=>{const q=bot(W),ry=Y(0)+G*(n+1.1);return ln(X(0),Y(0),X(W.W),Y(0),c.mute||c.ink,0.8,'3 3')+q.slice(1).map((b,i)=>dimH(q[i][0],b[0],ry,c.ink)+(b[1]>0&&b[0]<W.W?ln(X(b[0]),Y(b[1]),X(b[0]),ry+T,c.ink,0.8,'3 3'):'')).join('')})():'')
-    +(pk?top(W).slice(1).map((q,i)=>dimH(top(W)[i][0],q[0],ty,c.ink)).join(''):'')
+  else gDim+=dimH(0,W.W,pk?ty-G:ty,c.ink)+(st&&!stR?dimV(0,st.h,X(0)-G*1.1,c.ink)+dimV(st.h,hL(W),X(0)-G*1.1,c.ink):inv?'':dimV(0,hL(W),X(0)-G*1.1,c.ink))
+    +(stR?dimV(0,st.h,X(W.W)+G*(n+1.1),c.ink)+dimV(st.h,hR(W),X(W.W)+G*(n+1.1),c.ink)+ln(X(W.W),Y(0),X(W.W)+G*(n+1.1)+T,Y(0),c.ink,0.8,'3 3'):sloped(W)&&!inv?dimV(0,hR(W),X(W.W)+G*(n+1.1),c.ink):'')
+    +(st?(()=>{const q=ramp(W),ry=Y(0)+G*(n+1.1);return ln(X(0),Y(0),X(W.W),Y(0),c.mute||c.ink,0.8,'3 3')+q.slice(1).map((b,i)=>dimH(q[i][0],b[0],ry,c.ink)+(b[1]>0&&b[0]<W.W?ln(X(b[0]),Y(b[1]),X(b[0]),ry+T,c.ink,0.8,'3 3'):'')).join('')})():'')
+    +(pk&&!inv?top(W).slice(1).map((q,i)=>dimH(top(W)[i][0],q[0],ty,c.ink)).join(''):'')
     +P.map(q=>ln(X(q.x),Y(q.h),X(q.x),ty+T,c.ink,0.8,'3 3')).join('')
     +UH.map((h,i)=>{const q=P.filter(a=>a.h===h).pop(),cx=X(W.W)+G*(n+2.1+i);return ln(X(q.x),Y(h),cx+T,Y(h),c.ink,0.8,'3 3')+dimV(0,h,cx,c.ink)}).join('');
   return{gCov,gWall,gEl,gDim,gRv,w:W.W*s+padL+padR,h:W.H*s+padT+padB,s,ox,oy,X,Y,T,dimH,txt,ln};
@@ -731,7 +737,7 @@ function renderAll(){
     ${relUI(W,e)}
     <label class="chk"><input type="checkbox" id="covEl"${e.cov?' checked':''}> La carta ci passa sopra (dente, pilastro)</label></div>`:'';
   $('#wallTitle').textContent=W.name;$('#wName').value=W.name;$('#wW').value=W.W||'';$('#wH').value=(sloped(W)?hL(W):W.H)||'';$('#wHR').value=sloped(W)?hR(W):'';{const P=pts(W),rb=$('#roofBox');if(sloped(W)||rb.dataset.wall!==W.id)rb.open=sloped(W);rb.dataset.wall=W.id;
-    $('#pkList').innerHTML=P.map((q,i)=>`<div class="grid"><label>Colmo ${i+1}: altezza cm<input type="number" inputmode="decimal" step="any" data-pk="${i}" data-f="h" value="${+q.h.toFixed(1)}"></label><label>Colmo ${i+1}: da sinistra cm<input type="number" inputmode="decimal" step="any" data-pk="${i}" data-f="x" value="${+q.x.toFixed(1)}"></label><button type="button" data-del="${i}" style="align-self:end">Togli colmo ${i+1}</button></div>`).join('')}{const t=W.st,sb=$('#stBox');if(t||sb.dataset.wall!==W.id)sb.open=!!t;sb.dataset.wall=W.id;$('#stH').value=t?t.h:'';$('#stS').value=t?t.side:'dx';$('#stA').value=t&&t.a?t.a:'';$('#stP').value=t&&t.p?t.p:''}$('#wHLab').textContent=sloped(W)?'Altezza a sinistra cm':'Altezza cm';
+    $('#pkList').innerHTML=P.map((q,i)=>`<div class="grid"><label>Colmo ${i+1}: altezza cm<input type="number" inputmode="decimal" step="any" data-pk="${i}" data-f="h" value="${+q.h.toFixed(1)}"></label><label>Colmo ${i+1}: da sinistra cm<input type="number" inputmode="decimal" step="any" data-pk="${i}" data-f="x" value="${+q.x.toFixed(1)}"></label><button type="button" data-del="${i}" style="align-self:end">Togli colmo ${i+1}</button></div>`).join('')}{const t=W.st,sb=$('#stBox');if(t||sb.dataset.wall!==W.id)sb.open=!!t;sb.dataset.wall=W.id;{const k=stOf(W),hh=t?stH(W):0;$('#stH').value=t?+hh.toFixed(1):'';$('#stR').value=t?+((t.side==='sx'?hL(W):hR(W))-hh).toFixed(1):'';$('#stI').value=t&&t.inv?'1':'0'}$('#stS').value=t?t.side:'dx';$('#stA').value=t&&t.a?t.a:'';$('#stP').value=t&&t.p?t.p:''}$('#wHLab').textContent=sloped(W)?'Altezza a sinistra cm':'Altezza cm';
   const a=areas(W);
   $('#stats').innerHTML=W.W?`<div><b>${m2(a.tot)}</b><span>m² parete</span></div><div><b>${m2(a.ex)}</b><span>m² ingombri</span></div><div class="hl"><b>${m2(a.cov)}</b><span>m² da rivestire</span></div>`:'';
   $('#warn').textContent=(a.ret?`Include ${m2(a.ret)} m² di spessori rivestiti (${W.els.filter(e=>rvArea(W,e)).map(e=>e.name+' '+m2(rvArea(W,e))).join(' · ')}). `:'')+warnings(W).join(' · ');
@@ -768,9 +774,10 @@ for(const[id,k]of[['wName','name'],['wW','W'],['wH','H'],['wHR','HR']])$('#'+id)
 
     else if(!isNaN(f)){if(k==='W'){W.W=f;fixH(W)}else setH(W,f,sloped(W)?hR(W):null)}}
   S.sampleFlag=false;commit(W.name+': '+sizeTxt(W))});
-for(const id of['stH','stS','stA','stP'])$('#'+id).addEventListener('change',()=>{const W=wall(),h=parseFloat($('#stH').value);if(!W.W)return say('Prima le misure della parete','err');
-  if(!(h>0)){if(!W.st)return;push();delete W.st;return commit(W.name+': scala tolta')}
-  push();W.st={h,side:$('#stS').value,a:Math.max(0,parseFloat($('#stA').value)||0),p:Math.max(0,parseFloat($('#stP').value)||0)};const er=stErr(W);commit(W.name+': '+sizeTxt(W)+(er?' · attenzione: '+er:''))});
+for(const id of['stH','stR','stS','stA','stP','stI'])$('#'+id).addEventListener('change',ev=>{const W=wall(),h=parseFloat($('#stH').value),r=parseFloat($('#stR').value);if(!W.W)return say('Prima le misure della parete','err');
+  const useR=ev.target.id==='stR'?!isNaN(r):ev.target.id==='stH'?isNaN(h):!!(W.st&&W.st.r!=null);
+  if(useR?isNaN(r):!(h>0)){if(!W.st)return;push();delete W.st;return commit(W.name+': scala tolta')}
+  push();W.st={[useR?'r':'h']:useR?r:h,inv:$('#stI').value==='1',side:$('#stS').value,a:Math.max(0,parseFloat($('#stA').value)||0),p:Math.max(0,parseFloat($('#stP').value)||0)};const er=stErr(W);commit(W.name+': '+sizeTxt(W)+(er?' · attenzione: '+er:''))});
 $('#wallSel').addEventListener('change',ev=>{cont=false;S.cur=ev.target.value;save();renderAll();say('Stai lavorando su '+wall().name)});
 $('#addWall').addEventListener('click',()=>$('#newDlg').showModal());
 /* cestino accanto al selettore: elimina la parete o la pianta aperta; con «annulla» torna */
