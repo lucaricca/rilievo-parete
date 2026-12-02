@@ -251,7 +251,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='51';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='52';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -397,7 +397,7 @@ function run(raw){
       W.st={[/^(muretto|res|rim)/.test(ms[1]||'')?'r':'h']:+ms[2],side:ms[3]?(ms[3][0]==='s'?'sx':'dx'):o.side||'dx',a:ms[4]!=null?+ms[4]:o.a||0,p:ms[5]!=null?+ms[5]:o.p||0,inv:!!o.inv};
       const er=stErr(W);return commit(W.name+': '+sizeTxt(W)+(er?' · attenzione: '+er:''))}
     if(/^scala(\s|$)/.test(t)&&!/\d\s*(x|per|\*|×)\s*\d/.test(t))return say('Scala: dimmi a che altezza arriva e verso dove sale, es. scala 270 dx, oppure il muretto che resta in cima: scala muretto 30 dx','err')}
-  {const m3=t.match(/^(?:parete\s+)?(\d+(?:\.\d+)?)\s*[,;]?\s+(\d+(?:\.\d+)?)\s*[,;]?\s+(?:e\s+)?(\d+(?:\.\d+)?)$/);/* tre numeri di fila: larghezza, altezza a sinistra, altezza a destra */
+  {const SP='(?:\\s*[,;x×*]\\s*|\\s+per\\s+|\\s+e\\s+|\\s+)',m3=t.match(new RegExp('^(?:parete\\s+)?(\\d+(?:\\.\\d+)?)'+SP+'(\\d+(?:\\.\\d+)?)'+SP+'(?:e\\s+)?(\\d+(?:\\.\\d+)?)$'));/* anche «111 per 206 per 215», «111 per 206, 215» *//* tre numeri di fila: larghezza, altezza a sinistra, altezza a destra */
     if(m3){push();delete W.pts;W.W=+m3[1];setH(W,+m3[2],+m3[3]);S.sampleFlag=false;return commit(W.name+': '+sizeTxt(W))}}
   {const ma=t.match(/^allarga(?:\s+(?:la\s+)?parete)?(?:\s+(?:(?:a|di)\s+)?(?:(sx|sinistra|sin|dx|destra)\s+(?:di\s+)?(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s+(?:a\s+)?(sx|sinistra|sin|dx|destra)))?$/);
     if(ma){const sd=ma[1]||ma[4],n=+(ma[2]||ma[3]);if(!sd){const[l,r]=outLR(W);return widen(l,r)}return sd[0]==='s'?widen(n,0):widen(0,n)}}
