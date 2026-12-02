@@ -183,6 +183,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
       <summary>Comandi che capisce</summary>
       <ul>
         <li><code>300x270</code> o <code>parete 300 per 270</code>: misure parete</li>
+        <li><code>66 202 206</code>: tre numeri di fila = larghezza, altezza a sinistra, altezza a destra (parete con soffitto inclinato in un colpo solo)</li>
         <li><code>spiovente 270 180</code>: soffitto inclinato, altezza 270 al muro sinistro e 180 al destro (oppure <code>alta sx 270</code>, <code>alta dx 180</code>, o i due campi altezza nella scheda Parete). <code>300x270</code> la riporta rettangolare</li>
         <li><code>colmo 320 centro</code> / <code>colmo 320 sx 150</code>: tetto a due falde, punto più alto a 320 cm (al centro, o a 150 dal muro sinistro). Tutto insieme: <code>spiovente 200 320 200</code> = sinistra, colmo al centro, destra. Un secondo <code>colmo …</code> in un’altra posizione ne aggiunge un altro (tetto a trapezio: <code>colmo 320 sx 100</code> poi <code>colmo 320 sx 300</code>). <code>togli colmo</code> li elimina tutti, <code>togli colmo 2</code> solo il secondo da sinistra</li>
         <li><code>scala 270 dx</code>: parete di una scala, tagliata in basso dalla rampa che sale verso destra fino a 270 cm. <code>scala 270 dx da 50 piano 80</code>: la rampa parte a 50 cm dal muro e in cima c’è un pianerottolo di 80. <code>scala muretto 30 dx</code>: al posto dell’altezza di arrivo, il muro che resta sopra la scala in cima. <code>rivesti sotto scala</code> / <code>rivesti sopra scala</code>: quale parte prende la carta. <code>togli scala</code> la elimina</li>
@@ -250,7 +251,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='50';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='51';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -396,6 +397,8 @@ function run(raw){
       W.st={[/^(muretto|res|rim)/.test(ms[1]||'')?'r':'h']:+ms[2],side:ms[3]?(ms[3][0]==='s'?'sx':'dx'):o.side||'dx',a:ms[4]!=null?+ms[4]:o.a||0,p:ms[5]!=null?+ms[5]:o.p||0,inv:!!o.inv};
       const er=stErr(W);return commit(W.name+': '+sizeTxt(W)+(er?' · attenzione: '+er:''))}
     if(/^scala(\s|$)/.test(t)&&!/\d\s*(x|per|\*|×)\s*\d/.test(t))return say('Scala: dimmi a che altezza arriva e verso dove sale, es. scala 270 dx, oppure il muretto che resta in cima: scala muretto 30 dx','err')}
+  {const m3=t.match(/^(?:parete\s+)?(\d+(?:\.\d+)?)\s*[,;]?\s+(\d+(?:\.\d+)?)\s*[,;]?\s+(?:e\s+)?(\d+(?:\.\d+)?)$/);/* tre numeri di fila: larghezza, altezza a sinistra, altezza a destra */
+    if(m3){push();delete W.pts;W.W=+m3[1];setH(W,+m3[2],+m3[3]);S.sampleFlag=false;return commit(W.name+': '+sizeTxt(W))}}
   {const ma=t.match(/^allarga(?:\s+(?:la\s+)?parete)?(?:\s+(?:(?:a|di)\s+)?(?:(sx|sinistra|sin|dx|destra)\s+(?:di\s+)?(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s+(?:a\s+)?(sx|sinistra|sin|dx|destra)))?$/);
     if(ma){const sd=ma[1]||ma[4],n=+(ma[2]||ma[3]);if(!sd){const[l,r]=outLR(W);return widen(l,r)}return sd[0]==='s'?widen(n,0):widen(0,n)}}
   let m=t.match(/^(elimina|cancella|togli|rimuovi)\s+(.+)$/);
