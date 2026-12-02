@@ -251,7 +251,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='53';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='54';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -289,7 +289,7 @@ const hAtX=(W,x)=>{const p=top(W),n=p.length;if(x<0){const a=p[0],b=p[1];return 
 const folTop=(W,e)=>{const g=ceilOver(W,e)-e.y-e.h,a=e.x,b=e.x+e.w;return[a,...pts(W).map(p=>p.x).filter(x=>x>a&&x<b),b].map(x=>[x,hAtX(W,x)-g])};
 const folLen=(W,e)=>{const p=folTop(W,e);let l=0;for(let i=1;i<p.length;i++)l+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);return l};
 function rvArea(W,e){const d=e.d||0;if(!d)return 0;const r=rvOf(e),w=Math.max(0,Math.min(e.x+e.w,W.W)-Math.max(e.x,0)),h=Math.max(0,Math.min(e.y+e.h,ceilOver(W,e))-Math.max(e.y,0));
-  const wl=isFol(W,e)?folLen(W,e):w;return (r.s?flArea(W,e,h):0)+d*((r.t?wl:0)+(r.b?wl:0))}
+  const wl=(isFol(W,e)?folLen(W,e):e.w)*(e.outCov||!e.w?1:w/e.w);/* sopra e sotto: solo il tratto dentro la parete, a meno che la carta continui fuori */return (r.s?flArea(W,e,h):0)+d*((r.t?wl:0)+(r.b?wl:0))}
 const rvTxt=(e,W=wall())=>{const r=rvOf(e),L=sideA(W,e,'l')>0,R=sideA(W,e,'r')>0,l=[L&&R?'fianchi':L?'fianco sinistro':R?'fianco destro':'',r.t&&'sopra',r.b&&'sotto'].filter(Boolean);return l.length?l.join(' + '):''};
 /* si parte da una tavola vuota (versione 22): niente parete d'esempio */
 const sample=()=>({cur:'a',sampleFlag:false,walls:[{id:'a',name:'Parete A',W:0,H:0,sel:null,els:[]}]});
@@ -486,7 +486,9 @@ function warnings(W){const out=[];if(!W.W)return out;{const er=stErr(W);if(er)ou
   for(const e of W.els){const o=Math.max(-e.x,-e.y,e.x+e.w-W.W,e.y+e.h-ceilOver(W,e));if(o>0.05)out.push('attenzione: '+e.name+' esce dalla parete di '+fmt(o)+' cm')}
   return out}
 /* un elemento rivestito più lungo della parete (trave che continua oltre il muro): la carta va anche sul pezzo che sporge di lato, quindi il suo fronte si conta */
-const frontOut=(W,e)=>e.cov?Math.max(0,e.w-Math.max(0,Math.min(e.x+e.w,W.W)-Math.max(e.x,0)))*e.h:0;
+/* si conta solo se scelto (e.outCov): di solito la carta parte da dove comincia la parete. frontOut0 = quanto varrebbe */
+const frontOut0=(W,e)=>e.cov?Math.max(0,e.w-Math.max(0,Math.min(e.x+e.w,W.W)-Math.max(e.x,0)))*e.h:0;
+const frontOut=(W,e)=>e.outCov?frontOut0(W,e):0;
 function areas(W){const p=top(W),st=stOf(W);let tot=0,ex=0,ret=0,out=0;for(let i=1;i<p.length;i++)tot+=(p[i][0]-p[i-1][0])*(p[i][1]+p[i-1][1])/2;
   if(st){const q=bot(W);for(let i=1;i<q.length;i++)tot-=(q[i][0]-q[i-1][0])*(q[i][1]+q[i-1][1])/2}
   for(const e of W.els){const a=Math.max(e.x,0),w=Math.max(0,Math.min(e.x+e.w,W.W)-a),y0=Math.max(e.y,0),h=Math.max(0,Math.min(e.y+e.h,ceilOver(W,e))-y0);
@@ -840,6 +842,7 @@ function renderAll(){
      .map(([k,l,ty,v])=>`<label>${l}${ty?'':' cm'}<input data-k="${k}" type="${ty||'number'}" ${ty?'':'inputmode="decimal" step="any"'} value="${ty?esc(v):+(+v).toFixed(1)}"></label>`).join('')}</div>
     ${e.d>0?`<div data-rvbox style="background:var(--cov);color:var(--ink);padding:10px 12px"><p style="margin:0 0 6px;font-size:14px">Spessore di ${fmt(e.d)} cm da rivestire (imbotte, fianchi): <b>${m2(rvArea(W,e))} m²</b></p><div class="row" style="gap:8px 18px">${[['l','Fianco sinistro'+(outOf(e)&&atEdge(W,e,'l')?' (contro il bordo: non conta)':'')],['r','Fianco destro'+(outOf(e)&&atEdge(W,e,'r')?' (contro il bordo: non conta)':'')],['t','Sopra'],['b','Sotto']].map(([k,l])=>`<label class="chk"><input type="checkbox" data-rv="${k}"${rvOf(e)[k]?' checked':''}> ${l}</label>`).join('')}</div><div class="row" style="gap:8px 18px;margin-top:8px">${[[1,'Sporge dal muro'],[0,'Rientra nel muro']].map(([v,l])=>`<label class="chk"><input type="radio" name="outEl" data-out="${v}"${outOf(e)==!!v?' checked':''}> ${l}</label>`).join('')}</div></div>`:''}
     ${relUI(W,e)}
+    ${frontOut0(W,e)>0?`<label class="chk"><input type="checkbox" id="outCovEl"${e.outCov?' checked':''}> La carta continua anche sul pezzo fuori dalla parete (${m2(frontOut0(W,e))} m²)</label>`:''}
     <label class="chk"><input type="checkbox" id="fullEl"${e.full?' checked':''}> Tutta altezza (da terra al soffitto, dove si trova)</label>
     ${sloped(W)?`<label class="chk"><input type="checkbox" id="folEl"${e.fol??/^trave/.test(e.name)?' checked':''}> Segue la pendenza del soffitto (trave)</label>`:''}
     <label class="chk"><input type="checkbox" id="covEl"${e.cov?' checked':''}> La carta ci passa sopra (dente, pilastro)</label></div>`:'';
@@ -882,6 +885,7 @@ $('#svg').addEventListener('click',ev=>{if(Date.now()-zAt<350)return;if(cont){co
 $('#editor').addEventListener('change',ev=>{if(ev.target.closest('[data-rel]'))return;const W=wall(),e=W.els.find(x=>x.id===W.sel);if(!e)return;push();
   if(ev.target.dataset.out){e.out=ev.target.dataset.out==='1';return commit(e.name+(e.out?': sporge dal muro':': rientra nel muro'))}
   if(ev.target.dataset.rv){e.rv={...rvOf(e),[ev.target.dataset.rv]:ev.target.checked};return commit(e.name+': spessore rivestito '+(rvTxt(e)?'('+rvTxt(e)+') '+m2(rvArea(W,e))+' m²':'nessuno'))}
+  if(ev.target.id==='outCovEl'){if(ev.target.checked)e.outCov=true;else delete e.outCov;return commit(e.name+(e.outCov?': rivestito anche fuori dalla parete, '+m2(frontOut0(W,e))+' m² in più':': rivestito solo dentro la parete'))}
   if(ev.target.id==='fullEl'){if(ev.target.checked)e.full=true;else delete e.full;return commit(e.name+(e.full?': tutta altezza':': altezza libera'))}
   if(ev.target.id==='folEl'){e.fol=ev.target.checked;return commit(e.name+(e.fol?': segue la pendenza del soffitto':': dritto'))}
   if(ev.target.id==='covEl'){e.cov=ev.target.checked;return commit(e.name+(e.cov?' rivestito':' escluso'))}
