@@ -181,6 +181,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
         <li><code>spiovente 270 180</code>: soffitto inclinato, altezza 270 al muro sinistro e 180 al destro (oppure <code>alta sx 270</code>, <code>alta dx 180</code>, o i due campi altezza nella scheda Parete). <code>300x270</code> la riporta rettangolare</li>
         <li><code>colmo 320 centro</code> / <code>colmo 320 sx 150</code>: tetto a due falde, punto più alto a 320 cm (al centro, o a 150 dal muro sinistro). Tutto insieme: <code>spiovente 200 320 200</code> = sinistra, colmo al centro, destra. Un secondo <code>colmo …</code> in un’altra posizione ne aggiunge un altro (tetto a trapezio: <code>colmo 320 sx 100</code> poi <code>colmo 320 sx 300</code>). <code>togli colmo</code> li elimina tutti, <code>togli colmo 2</code> solo il secondo da sinistra</li>
         <li><code>scala 270 dx</code>: parete di una scala, tagliata in basso dalla rampa che sale verso destra fino a 270 cm. <code>scala 270 dx da 50 piano 80</code>: la rampa parte a 50 cm dal muro e in cima c’è un pianerottolo di 80. <code>scala muretto 30 dx</code>: al posto dell’altezza di arrivo, il muro che resta sopra la scala in cima. <code>rivesti sotto scala</code> / <code>rivesti sopra scala</code>: quale parte prende la carta. <code>togli scala</code> la elimina</li>
+        <li><code>taglio 120x120 dx 0 terra 0</code>: un pezzo di parete che manca (parete a L): resta vuoto e non si conta nell’area. Se ne possono mettere più d’uno</li>
         <li><code>tv 120x70</code>: crea o ridimensiona un elemento (qualsiasi nome: mobile, finestra, porta, dente, presa…)</li>
         <li><code>tv sx 40</code> / <code>tv 40 da sinistra</code>: distanza dal muro sinistro</li>
         <li><code>dx 30</code>: distanza dal muro destro</li>
@@ -241,7 +242,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='38';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='39';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -250,6 +251,8 @@ const uid=()=>Math.random().toString(36).slice(2,9);
 const COVER=/^(dente|pilastro|nicchia|rientranza|trave|lesena|sporgenza)/;
 /* spessore da rivestire (imbotte di finestre e rientranze, fianchi dei denti): e.rv = {s: fianchi, t: lato sopra, b: lato sotto}.
    Se l'utente non ha scelto, vale un default dal nome: finestre e rientranze fianchi + sopra, denti e pilastri solo fianchi, il resto niente. */
+/* taglio: un pezzo di parete che manca (parete a L, basamento, volume che la copre): escluso dall'area e disegnato vuoto, col solo contorno */
+const CUT=/^(taglio|vuoto)/;
 const RECESS=/^(finestra|nicchia|rientranza|vano|imbotte)/;
 /* e.out: true = sporge dal muro (dente, pilastro, parete in cartongesso), false = rientra (nicchia, finestra). Senza scelta decide il nome. */
 const outOf=e=>e.out??!RECESS.test(e.name);
@@ -454,11 +457,12 @@ const PRESETS=[
   {n:'Parete TV',W:400,H:270,els:[['tv',120,70,140,100],['mobile',180,40,110,20]]},
   {n:'Mansarda',W:400,H:270,HR:150,els:[]},
   {n:'Con dente',W:400,H:270,els:[['dente',40,270,360,0,25]]},
+  {n:'Parete a L',W:400,H:270,els:[['taglio',120,120,280,0]]},
   {n:'Con nicchia',W:400,H:270,els:[['nicchia',80,120,160,100,20]]},
   {n:'Con trave',W:400,H:270,els:[['trave',400,30,0,240,25]]},
   {n:'Parete scala',W:400,H:520,st:{h:270,side:'dx',a:0,p:80},els:[]}];
 function presetSvg(p){const r=p.HR??p.H,Y=v=>p.H-v;
-  return `<svg viewBox="-6 -6 ${p.W+12} ${p.H+12}" aria-hidden="true"><path d="M${bot(p).map(q=>q[0]+' '+Y(q[1])).reverse().join('L')}V0L${p.W} ${Y(r)}Z" fill="var(--cov)" stroke="var(--ink)" stroke-width="5" vector-effect="non-scaling-stroke" style="stroke-width:1px"${p.blank?' stroke-dasharray="4 3"':''}/>${p.els.map(([n,w,h,x,y])=>`<rect x="${x}" y="${Y(y+h)}" width="${w}" height="${h}" ${COVER.test(n)?'fill="none" stroke="var(--ink)" stroke-dasharray="3 2" vector-effect="non-scaling-stroke" style="stroke-width:1px"':'fill="var(--ink)"'}/>`).join('')}</svg>`}
+  return `<svg viewBox="-6 -6 ${p.W+12} ${p.H+12}" aria-hidden="true"><path d="M${bot(p).map(q=>q[0]+' '+Y(q[1])).reverse().join('L')}V0L${p.W} ${Y(r)}Z" fill="var(--cov)" stroke="var(--ink)" stroke-width="5" vector-effect="non-scaling-stroke" style="stroke-width:1px"${p.blank?' stroke-dasharray="4 3"':''}/>${p.els.map(([n,w,h,x,y])=>`<rect x="${x}" y="${Y(y+h)}" width="${w}" height="${h}" ${COVER.test(n)?'fill="none" stroke="var(--ink)" stroke-dasharray="3 2" vector-effect="non-scaling-stroke" style="stroke-width:1px"':CUT.test(n)?'fill="var(--sheet)" stroke="var(--ink)" vector-effect="non-scaling-stroke" style="stroke-width:1px"':'fill="var(--ink)"'}/>`).join('')}</svg>`}
 function applyPreset(w,p){delete w.pts;delete w.HL;delete w.HR;delete w.st;w.sel=null;
   if(p.blank){w.W=0;w.H=0;w.els=[];return}
   w.W=p.W;w.H=p.H;if(p.HR!=null)setH(w,p.H,p.HR);if(p.st)w.st={...p.st};
@@ -621,7 +625,7 @@ function build(W,o){
   let gEl='',gDim='',gRv='';
   els.forEach((e,i)=>{
     const sel=o.live&&e.id===W.sel,sc=c.sel||c.acc,blk=sel&&c.sel&&!e.cov,col=sel?sc:(o.live?c.mute:c.ink),x1=X(e.x),x2=X(e.x+e.w),yt=Y(e.y+e.h),yb=Y(e.y),ew=x2-x1,eh=yb-yt;
-    gEl+=`<g class="el" data-id="${esc(e.id)}"><rect x="${x1}" y="${yt}" width="${+ew.toFixed(2)}" height="${+eh.toFixed(2)}" fill="${e.cov?'none':blk?sc:c.el}" fill-opacity="${e.cov?0:blk?1:0.85}" stroke="${sel?sc:c.ink}" stroke-width="${sel?2.2:o.live?1:1.3}"${e.cov?' stroke-dasharray="6 4"':''} style="cursor:pointer"/>`;
+    gEl+=`<g class="el" data-id="${esc(e.id)}"><rect x="${x1}" y="${yt}" width="${+ew.toFixed(2)}" height="${+eh.toFixed(2)}" fill="${e.cov||(CUT.test(e.name)&&!blk)?'none':blk?sc:c.el}" fill-opacity="${e.cov||(CUT.test(e.name)&&!blk)?0:blk?1:0.85}"${CUT.test(e.name)&&!e.cov?' pointer-events="all"':''} stroke="${sel?sc:c.ink}" stroke-width="${sel?2.2:o.live?1:1.3}"${e.cov?' stroke-dasharray="6 4"':''} style="cursor:pointer"/>`;
     if(ew>F*2.4&&eh>F*1.4)gEl+=txt((x1+x2)/2,(yt+yb)/2+(eh>F*2.8?-F*0.1:F*0.35),e.name,blk?c.on:sel?sc:c.ink,'middle',0,F*1.05);
     if(ew>F*4.5&&eh>F*2.8)gEl+=txt((x1+x2)/2,(yt+yb)/2+F*1.05,fmt(e.w)+'×'+fmt(e.h)+(e.d?' p'+fmt(e.d):''),blk?c.on:c.mute,'middle',0,F*0.85);
     gEl+='</g>';
@@ -855,7 +859,7 @@ $('#prList').addEventListener('click',ev=>{const o=ev.target.closest('[data-pope
 /* ---------- aggiungi: pressione lunga sulla parete o "+ Aggiungi" ---------- */
 let addPt=null,lpAt=0,lpT=null,lpS=null;
 let addPl=null,pview=null;
-function addSetup(plan){$('#addChips').innerHTML=(plan?['porta','finestra','portafinestra','passaggio']:['quadro','tv','mobile','lampada','split','porta','finestra','presa','dente']).map(n=>`<button type="button" class="chip" data-n="${n}">${n}</button>`).join('');
+function addSetup(plan){$('#addChips').innerHTML=(plan?['porta','finestra','portafinestra','passaggio']:['quadro','tv','mobile','lampada','split','porta','finestra','presa','dente','taglio']).map(n=>`<button type="button" class="chip" data-n="${n}">${n}</button>`).join('');
   $('#aH').parentElement.hidden=plan;$('#aW').placeholder=plan?'80':'60';$('#addTitle').textContent=plan?'Aggiungi porta o finestra':'Aggiungi elemento';$('#aName').value='';$('#aW').value='';$('#aH').value=''}
 /* pianta: pt = {side, d} = lato più vicino al punto toccato e distanza dall'inizio di quel lato */
 function openAddPlan(pt){const P=wall();if(!P.sides.length)return say('Prima almeno un lato, es. 420 destra','err');
