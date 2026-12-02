@@ -251,7 +251,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='52';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='53';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -485,13 +485,15 @@ function warnings(W){const out=[];if(!W.W)return out;{const er=stErr(W);if(er)ou
   if(stOf(W))for(const e of W.els){const u=floorUnder(W,e)-e.y;if(u>0.05&&-e.y<=0.05)out.push('attenzione: '+e.name+' finisce sotto la scala di '+fmt(u)+' cm')}
   for(const e of W.els){const o=Math.max(-e.x,-e.y,e.x+e.w-W.W,e.y+e.h-ceilOver(W,e));if(o>0.05)out.push('attenzione: '+e.name+' esce dalla parete di '+fmt(o)+' cm')}
   return out}
-function areas(W){const p=top(W),st=stOf(W);let tot=0,ex=0,ret=0;for(let i=1;i<p.length;i++)tot+=(p[i][0]-p[i-1][0])*(p[i][1]+p[i-1][1])/2;
+/* un elemento rivestito più lungo della parete (trave che continua oltre il muro): la carta va anche sul pezzo che sporge di lato, quindi il suo fronte si conta */
+const frontOut=(W,e)=>e.cov?Math.max(0,e.w-Math.max(0,Math.min(e.x+e.w,W.W)-Math.max(e.x,0)))*e.h:0;
+function areas(W){const p=top(W),st=stOf(W);let tot=0,ex=0,ret=0,out=0;for(let i=1;i<p.length;i++)tot+=(p[i][0]-p[i-1][0])*(p[i][1]+p[i-1][1])/2;
   if(st){const q=bot(W);for(let i=1;i<q.length;i++)tot-=(q[i][0]-q[i-1][0])*(q[i][1]+q[i-1][1])/2}
   for(const e of W.els){const a=Math.max(e.x,0),w=Math.max(0,Math.min(e.x+e.w,W.W)-a),y0=Math.max(e.y,0),h=Math.max(0,Math.min(e.y+e.h,ceilOver(W,e))-y0);
-    ret+=rvArea(W,e);if(e.cov)continue;
+    ret+=rvArea(W,e);out+=frontOut(W,e);if(e.cov)continue;
     if(!st&&e.y+e.h<=ceilOver(W,e))ex+=w*h;
     else{const n=200;for(let i=0;i<n;i++){const xm=a+(i+.5)*w/n;ex+=w/n*Math.max(0,Math.min(e.y+e.h,hAt(W,xm))-Math.max(y0,botAt(W,xm)))}}}
-  return{tot,ex,ret,cov:tot-ex+ret}}
+  return{tot,ex,ret,out,cov:tot-ex+ret+out}}
 
 /* ---------- pianta (vista dall'alto) ----------
    Una pianta sta in S.walls come le pareti, con kind:'plan': sides=[{l: lunghezza cm, t: svolta alla fine del lato 'dx'|'sx'|null}],
@@ -741,10 +743,12 @@ function build(W,o){
 function buildCont(o){
   const ws=contWalls(),F=o.font,G=o.gap,c=o.c,Hm=Math.max(...ws.map(w=>w.H)),tot=ws.reduce((a,w)=>a+w.W,0),n=Math.max(...ws.map(w=>w.els.length));
   const padL=o.pad+G*0.6,padR=padL,padT=o.pad+G*3.2+F*1.4+(o.titleH||0),padB=o.pad+G*(n+0.9);
+  /* chi esce a sinistra dalla prima parete o a destra dall'ultima (trave più lunga del muro) deve stare nel foglio */
+  const w0=ws[0],w9=ws[ws.length-1],exL=Math.min(w0.W*2,outLR(w0)[0]),exR=Math.min(w9.W*2,outLR(w9)[1]),tx=tot+exL+exR;
   let s,ox,oy,w,h;
-  if(o.live){s=Math.max(0.02,Math.min((o.ch-padT-padB)/Hm,Math.max((o.cw-padL-padR)/tot,0.75)));/* se non ci sta in larghezza si scorre di lato */
-    w=Math.max(o.cw,tot*s+padL+padR);h=o.ch;ox=padL+(w-(tot*s+padL+padR))/2;oy=padT+(h-(Hm*s+padT+padB))/2}
-  else{s=o.s;ox=padL;oy=padT;w=tot*s+padL+padR;h=Hm*s+padT+padB}
+  if(o.live){s=Math.max(0.02,Math.min((o.ch-padT-padB)/Hm,Math.max((o.cw-padL-padR)/tx,0.75)));/* se non ci sta in larghezza si scorre di lato */
+    w=Math.max(o.cw,tx*s+padL+padR);h=o.ch;ox=padL+exL*s+(w-(tx*s+padL+padR))/2;oy=padT+(h-(Hm*s+padT+padB))/2}
+  else{s=o.s;ox=padL+exL*s;oy=padT;w=tx*s+padL+padR;h=Hm*s+padT+padB}
   const ty=oy-G*1.1,tyT=ty-G*2.1,parts=[];let x0=0,prevH=null,gDim='',b=null;
   for(const W of ws){b=build(W,{live:false,cont:true,s,ox:ox+x0*s,oy:oy+(Hm-W.H)*s,ty,prevH,font:F,gap:G,pad:o.pad,c});parts.push({W,b});
     gDim+=b.ln(b.X(0),b.Y(Math.max(hL(W),prevH??0)),b.X(0),tyT-b.T,c.ink,0.8,'3 3')+b.gDim+b.txt(b.X(W.W/2),ty-G,W.name,c.ink,'middle',0,F);
@@ -808,7 +812,7 @@ function exportSvg(){
   `<g id="Cartiglio"><text x="24" y="40" font-family="Archivo, Arial, sans-serif" font-size="24" font-weight="600" fill="#0b0d10">${esc(t1)}</text><text x="24" y="66" font-family="Archivo, Arial, sans-serif" font-size="15" fill="#4b5158">${esc(t2)}</text></g>\n</svg>`;
 }
 function wallTxt(W){const a=areas(W);let t=`${W.name}: ${sizeTxt(W)}\n`;
-  for(const e of [...W.els].sort((p,q)=>p.x-q.x))t+=`- ${e.name}: ${fmt(e.w)}×${fmt(e.h)}${e.d?' prof '+fmt(e.d):''} · da sx ${fmt(e.x)} · da dx ${fmt(W.W-e.x-e.w)} · da terra ${fmt(e.y)} · dal soffitto ${fmt(ceilOver(W,e)-e.y-e.h)}${e.cov?' (rivestito)':''}${rvArea(W,e)?' · spessore rivestito ('+rvTxt(e)+') '+m2(rvArea(W,e))+' m²':''}\n`;
+  for(const e of [...W.els].sort((p,q)=>p.x-q.x))t+=`- ${e.name}: ${fmt(e.w)}×${fmt(e.h)}${e.d?' prof '+fmt(e.d):''} · da sx ${fmt(e.x)} · da dx ${fmt(W.W-e.x-e.w)} · da terra ${fmt(e.y)} · dal soffitto ${fmt(ceilOver(W,e)-e.y-e.h)}${e.cov?' (rivestito)':''}${rvArea(W,e)?' · spessore rivestito ('+rvTxt(e)+') '+m2(rvArea(W,e))+' m²':''}${frontOut(W,e)?' · fronte fuori dalla parete '+m2(frontOut(W,e))+' m²':''}\n`;
   return t+`Area da rivestire: ${m2(a.cov)} m²`}
 function summary(){const h=S.name?'Progetto: '+S.name+'\n\n':'';if(!cont)return h+(isPlan(wall())?planTxt(wall()):wallTxt(wall()));const ws=contWalls();
   return h+ws.map(wallTxt).join('\n\n')+`\n\nSviluppo (${ws.map(w=>w.name).join(' + ')}): larghezza totale ${fmt(ws.reduce((a,w)=>a+w.W,0))} cm\nArea da rivestire totale: ${m2(ws.reduce((a,w)=>a+areas(w).cov,0))} m²`}
@@ -843,7 +847,7 @@ function renderAll(){
     $('#pkList').innerHTML=P.map((q,i)=>`<div class="grid"><label>Colmo ${i+1}: altezza cm<input type="number" inputmode="decimal" step="any" data-pk="${i}" data-f="h" value="${+q.h.toFixed(1)}"></label><label>Colmo ${i+1}: da sinistra cm<input type="number" inputmode="decimal" step="any" data-pk="${i}" data-f="x" value="${+q.x.toFixed(1)}"></label><button type="button" data-del="${i}" style="align-self:end">Togli colmo ${i+1}</button></div>`).join('')}{const t=W.st,sb=$('#stBox');if(t||sb.dataset.wall!==W.id)sb.open=!!t;sb.dataset.wall=W.id;{const k=stOf(W),hh=t?stH(W):0;$('#stH').value=t?+hh.toFixed(1):'';$('#stR').value=t?+((t.side==='sx'?hL(W):hR(W))-hh).toFixed(1):'';stISet(t?!!t.inv:$('#stI').dataset.w===W.id&&$('#stI').dataset.v==='1',W.id)}$('#stS').value=t?t.side:'dx';$('#stA').value=t&&t.a?t.a:'';$('#stP').value=t&&t.p?t.p:''}$('#wHLab').textContent=sloped(W)?'Altezza a sinistra cm':'Altezza cm';
   const a=areas(W);
   $('#stats').innerHTML=W.W?`<div><b>${m2(a.tot)}</b><span>m² parete</span></div><div><b>${m2(a.ex)}</b><span>m² ingombri</span></div><div class="hl"><b>${m2(a.cov)}</b><span>m² da rivestire</span></div>`:'';
-  $('#warn').textContent=(a.ret?`Include ${m2(a.ret)} m² di spessori rivestiti (${W.els.filter(e=>rvArea(W,e)).map(e=>e.name+' '+m2(rvArea(W,e))).join(' · ')}). `:'')+warnings(W).join(' · ');
+  $('#warn').textContent=(a.ret?`Include ${m2(a.ret)} m² di spessori rivestiti (${W.els.filter(e=>rvArea(W,e)).map(e=>e.name+' '+m2(rvArea(W,e))).join(' · ')}). `:'')+(a.out?`Include ${m2(a.out)} m² di elementi rivestiti che continuano fuori dalla parete (${W.els.filter(e=>frontOut(W,e)).map(e=>e.name+' '+m2(frontOut(W,e))).join(' · ')}). `:'')+warnings(W).join(' · ');
   {const[l,r]=W.W?outLR(W):[0,0];$('#fitRow').hidden=!(l>0.05||r>0.05)}
   $('#photoBox').innerHTML=photos[W.id]?`<img src="${photos[W.id]}" alt="Foto della parete"><div class="row" style="margin-top:8px"><button id="delPhoto">Rimuovi foto</button></div>`:'';
   $('#out').innerHTML='';
