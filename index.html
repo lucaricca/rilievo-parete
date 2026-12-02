@@ -156,6 +156,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
       </div></details>
       <div class="stats" id="stats"></div>
       <p class="note" id="warn"></p>
+      <div class="row" id="fitRow" hidden><button type="button" id="fitBtn">Allarga la parete per farci stare tutto</button></div>
     </div>
     <div class="card">
       <h2>Esporta per Illustrator</h2>
@@ -186,6 +187,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
         <li><code>scala 270 dx</code>: parete di una scala, tagliata in basso dalla rampa che sale verso destra fino a 270 cm. <code>scala 270 dx da 50 piano 80</code>: la rampa parte a 50 cm dal muro e in cima c’è un pianerottolo di 80. <code>scala muretto 30 dx</code>: al posto dell’altezza di arrivo, il muro che resta sopra la scala in cima. <code>rivesti sotto scala</code> / <code>rivesti sopra scala</code>: quale parte prende la carta. <code>togli scala</code> la elimina</li>
         <li><code>taglio 120x120 dx 0 terra 0</code>: un pezzo di parete che manca (parete a L): resta vuoto e non si conta nell’area. Se ne possono mettere più d’uno</li>
         <li><code>alta 115+53</code>, <code>450x115 più 53</code>, <code>terra 239 meno 49</code>: somme e differenze tra misure, fatte al volo (anche dettate: «più», «meno»)</li>
+        <li><code>allarga dx 23</code> / <code>allarga sx 198</code>: allarga la parete da quel lato lasciando fermi gli elementi (per aggiungere un dente in fondo, o far stare dentro una trave più lunga). <code>allarga</code> da solo fa stare dentro tutto quello che esce di lato</li>
         <li><code>tv 120x70</code>: crea o ridimensiona un elemento (qualsiasi nome: mobile, finestra, porta, dente, presa…)</li>
         <li><code>tv sx 40</code> / <code>tv 40 da sinistra</code>: distanza dal muro sinistro</li>
         <li><code>dx 30</code>: distanza dal muro destro</li>
@@ -246,7 +248,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='46';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='47';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -345,7 +347,14 @@ function reAnchor(){const W=wall(),out=[];if(!hist.length||isPlan(W)||!W.W)retur
     if(T&&B){e.y=0;e.h=ceilOver(W,e)}else if(T)e.y=ceilOver(W,e)-e.h;
     if(q.x!==e.x||q.y!==e.y||q.w!==e.w||q.h!==e.h)out.push(e.name)}
   return out}
-function commit(t,cls){{const mv=reAnchor();if(mv.length)t+=' · '+(mv.length===1?mv[0]+' è rimasto attaccato':mv.join(', ')+' sono rimasti attaccati')+' a soffitto e bordi'}save();renderAll();const w=warnings(wall());say(w.length?t+' · '+w[0]:t,w.length?'warn':cls)}
+/* allarga la parete a sinistra e/o a destra lasciando ogni elemento dov'è (niente riaggancio ai bordi); il soffitto inclinato prosegue con la stessa pendenza.
+   Senza misure fa stare dentro tutto quello che esce di lato */
+let noAnch=false;
+const outLR=W=>[Math.max(0,...W.els.map(e=>-e.x)),Math.max(0,...W.els.map(e=>e.x+e.w-W.W))];
+function widen(l,r){const W=wall();if(!W.W)return say('Prima le misure della parete','err');if(!(l>0)&&!(r>0))return say('Niente esce di lato: dimmi di quanto, es. allarga dx 23','err');
+  push();const sl=sloped(W)&&!hasPk(W),nl=sl?hAtX(W,-l):0,nr=sl?hAtX(W,W.W+r):0;W.W+=l+r;for(const e of W.els)e.x+=l;if(W.pts)for(const q of W.pts)q.x+=l;if(sl)setH(W,Math.round(nl*10)/10,Math.round(nr*10)/10);
+  noAnch=true;commit(W.name+' allargata'+(l?' di '+fmt(l)+' a sinistra':'')+(l&&r?' e':'')+(r?' di '+fmt(r)+' a destra':'')+': '+sizeTxt(W))}
+function commit(t,cls){{const mv=noAnch?[]:reAnchor();noAnch=false;if(mv.length)t+=' · '+(mv.length===1?mv[0]+' è rimasto attaccato':mv.join(', ')+' sono rimasti attaccati')+' a soffitto e bordi'}save();renderAll();const w=warnings(wall());say(w.length?t+' · '+w[0]:t,w.length?'warn':cls)}
 function undo(){if(!hist.length)return say('Niente da annullare','err');{const n=S.name,id=S.pid;S=JSON.parse(hist.pop());S.name=n;S.pid=id}save();renderAll();say('Annullato')}
 
 /* ---------- parser ---------- */
@@ -379,6 +388,8 @@ function run(raw){
       W.st={[/^(muretto|res|rim)/.test(ms[1]||'')?'r':'h']:+ms[2],side:ms[3]?(ms[3][0]==='s'?'sx':'dx'):o.side||'dx',a:ms[4]!=null?+ms[4]:o.a||0,p:ms[5]!=null?+ms[5]:o.p||0,inv:!!o.inv};
       const er=stErr(W);return commit(W.name+': '+sizeTxt(W)+(er?' · attenzione: '+er:''))}
     if(/^scala(\s|$)/.test(t)&&!/\d\s*(x|per|\*|×)\s*\d/.test(t))return say('Scala: dimmi a che altezza arriva e verso dove sale, es. scala 270 dx, oppure il muretto che resta in cima: scala muretto 30 dx','err')}
+  {const ma=t.match(/^allarga(?:\s+(?:la\s+)?parete)?(?:\s+(?:(?:a|di)\s+)?(?:(sx|sinistra|sin|dx|destra)\s+(?:di\s+)?(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s+(?:a\s+)?(sx|sinistra|sin|dx|destra)))?$/);
+    if(ma){const sd=ma[1]||ma[4],n=+(ma[2]||ma[3]);if(!sd){const[l,r]=outLR(W);return widen(l,r)}return sd[0]==='s'?widen(n,0):widen(0,n)}}
   let m=t.match(/^(elimina|cancella|togli|rimuovi)\s+(.+)$/);
   if(m){const e=findEl(W,m[2]);if(!e)return say('Non trovo “'+m[2]+'”','err');push();W.els=W.els.filter(x=>x!==e);if(W.sel===e.id)W.sel=null;return commit(e.name+' eliminato')}
   m=t.match(/^(senza\s+imbotte|imbotte)\s+(.+)$/);
@@ -821,6 +832,7 @@ function renderAll(){
   const a=areas(W);
   $('#stats').innerHTML=W.W?`<div><b>${m2(a.tot)}</b><span>m² parete</span></div><div><b>${m2(a.ex)}</b><span>m² ingombri</span></div><div class="hl"><b>${m2(a.cov)}</b><span>m² da rivestire</span></div>`:'';
   $('#warn').textContent=(a.ret?`Include ${m2(a.ret)} m² di spessori rivestiti (${W.els.filter(e=>rvArea(W,e)).map(e=>e.name+' '+m2(rvArea(W,e))).join(' · ')}). `:'')+warnings(W).join(' · ');
+  {const[l,r]=W.W?outLR(W):[0,0];$('#fitRow').hidden=!(l>0.05||r>0.05)}
   $('#photoBox').innerHTML=photos[W.id]?`<img src="${photos[W.id]}" alt="Foto della parete"><div class="row" style="margin-top:8px"><button id="delPhoto">Rimuovi foto</button></div>`:'';
   $('#out').innerHTML='';
   draw();
@@ -878,6 +890,7 @@ for(const id of['stH','stR','stS','stA','stP'])$('#'+id).addEventListener('chang
   const useR=ev.target.id==='stR'?!isNaN(r):ev.target.id==='stH'?isNaN(h):!!(W.st&&W.st.r!=null);
   if(useR?isNaN(r):!(h>0)){if(!W.st)return;push();delete W.st;return commit(W.name+': scala tolta')}
   push();W.st={[useR?'r':'h']:useR?r:h,inv:$('#stI').dataset.v==='1',side:$('#stS').value,a:Math.max(0,parseFloat($('#stA').value)||0),p:Math.max(0,parseFloat($('#stP').value)||0)};const er=stErr(W);commit(W.name+': '+sizeTxt(W)+(er?' · attenzione: '+er:''))});
+$('#fitBtn').addEventListener('click',()=>{const[l,r]=outLR(wall());widen(l,r)});
 $('#wallSel').addEventListener('change',ev=>{cont=false;S.cur=ev.target.value;save();renderAll();say('Stai lavorando su '+wall().name)});
 $('#addWall').addEventListener('click',()=>$('#newDlg').showModal());
 /* cestino accanto al selettore: elimina la parete o la pianta aperta; con «annulla» torna */
