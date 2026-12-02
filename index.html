@@ -185,6 +185,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
         <li><code>colmo 320 centro</code> / <code>colmo 320 sx 150</code>: tetto a due falde, punto più alto a 320 cm (al centro, o a 150 dal muro sinistro). Tutto insieme: <code>spiovente 200 320 200</code> = sinistra, colmo al centro, destra. Un secondo <code>colmo …</code> in un’altra posizione ne aggiunge un altro (tetto a trapezio: <code>colmo 320 sx 100</code> poi <code>colmo 320 sx 300</code>). <code>togli colmo</code> li elimina tutti, <code>togli colmo 2</code> solo il secondo da sinistra</li>
         <li><code>scala 270 dx</code>: parete di una scala, tagliata in basso dalla rampa che sale verso destra fino a 270 cm. <code>scala 270 dx da 50 piano 80</code>: la rampa parte a 50 cm dal muro e in cima c’è un pianerottolo di 80. <code>scala muretto 30 dx</code>: al posto dell’altezza di arrivo, il muro che resta sopra la scala in cima. <code>rivesti sotto scala</code> / <code>rivesti sopra scala</code>: quale parte prende la carta. <code>togli scala</code> la elimina</li>
         <li><code>taglio 120x120 dx 0 terra 0</code>: un pezzo di parete che manca (parete a L): resta vuoto e non si conta nell’area. Se ne possono mettere più d’uno</li>
+        <li><code>alta 115+53</code>, <code>450x115 più 53</code>, <code>terra 239 meno 49</code>: somme e differenze tra misure, fatte al volo (anche dettate: «più», «meno»)</li>
         <li><code>tv 120x70</code>: crea o ridimensiona un elemento (qualsiasi nome: mobile, finestra, porta, dente, presa…)</li>
         <li><code>tv sx 40</code> / <code>tv 40 da sinistra</code>: distanza dal muro sinistro</li>
         <li><code>dx 30</code>: distanza dal muro destro</li>
@@ -245,7 +246,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='43';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='44';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -355,7 +356,10 @@ const isNum=s=>/^\d+(\.\d+)?$/.test(s);
 function norm(s){return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')
   .replace(/(\d),(\d)/g,'$1.$2')
   .replace(/(\d+(?:\.\d+)?)\s*(?:metri|metro|mt|m)\b/g,(a,n)=>String(Math.round(parseFloat(n)*1000)/10))
-  .replace(/(\d)\s*(?:cm|centimetri)\b/g,'$1')}
+  .replace(/(\d)\s*(?:cm|centimetri)\b/g,'$1')
+  /* somme e differenze tra misure: «115+53», «115 più 53», «239 meno 49». Il trattino no: in «spiovente 270-180» separa due altezze */
+  .replace(/(\d)\s*(?:\+|\bpiu\b)\s*(?=\d)/g,'$1+').replace(/(\d)\s*\bmeno\b\s*(?=\d)/g,'$1~')
+  .replace(/\d+(?:\.\d+)?(?:[+~]\d+(?:\.\d+)?)+/g,m=>{let v=0;m.replace(/(^|[+~])(\d+(?:\.\d+)?)/g,(a,o,n)=>{v+=(o==='~'?-1:1)*parseFloat(n)});return String(Math.max(0,Math.round(v*10)/10))})}
 function findEl(W,n){n=n.trim();return W.els.find(e=>e.name===n)||W.els.find(e=>e.name.startsWith(n))||null}
 function run(raw){
   if(isPlan(wall()))return runPlan(wall(),raw);
