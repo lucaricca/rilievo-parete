@@ -250,7 +250,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='49';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='50';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -662,7 +662,7 @@ function build(W,o){
   const ln=(x1,y1,x2,y2,col,w,dash)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${w}"${dash?` stroke-dasharray="${dash}"`:''}/>`;
   const dimH=(a,b,y,col)=>{if(Math.abs(b-a)<0.05)return'';const x1=X(a),x2=X(b),l=fmt(b-a),sm=Math.abs(x2-x1)<l.length*F*0.55+4;
     return ln(x1,y,x2,y,col,1)+ln(x1-T,y+T,x1+T,y-T,col,1.4)+ln(x2-T,y+T,x2+T,y-T,col,1.4)+txt((x1+x2)/2,y-F*0.3,l,col,'middle',0,sm?F*0.78:F)};
-  const dimV=(a,b,x,col)=>{if(Math.abs(b-a)<0.05)return'';const y1=Y(a),y2=Y(b),l=fmt(b-a),sm=Math.abs(y2-y1)<l.length*F*0.55+4;
+  const dimV=(a,b,x,col,lb)=>{if(Math.abs(b-a)<0.05)return'';const y1=Y(a),y2=Y(b),l=lb??fmt(b-a),sm=Math.abs(y2-y1)<l.length*F*0.55+4;
     return ln(x,y1,x,y2,col,1)+ln(x-T,y1+T,x+T,y1-T,col,1.4)+ln(x-T,y2+T,x+T,y2-T,col,1.4)+txt(x-F*0.3,(y1+y2)/2,l,col,'middle',1,sm?F*0.78:F)};
   const cl=(v,mx)=>Math.max(0,Math.min(mx,v));
   const tp=top(W).map(p=>`L${X(p[0])} ${Y(p[1])}`).join('');const bp=bot(W).reverse().map(p=>`L${X(p[0])} ${Y(p[1])}`).join(''),outl=`M${X(0)} ${Y(botAt(W,0))}${tp}${bp}Z`;let cov=outl;
@@ -718,10 +718,10 @@ function build(W,o){
      Se uno dei due è inclinato le misure sono due, ai due estremi del tratto in comune */
   if(!o.cont){const tpA=(e,x)=>isFol(W,e)?hAtX(W,x)-(ceilOver(W,e)-e.y-e.h):e.y+e.h,btA=(e,x)=>tpA(e,x)-e.h,gc=o.live?c.mute:c.ink;
     for(const a of els)for(const b of els){if(a===b)continue;const l=Math.max(a.x,b.x,0),r2=Math.min(a.x+a.w,b.x+b.w,W.W);if(r2-l<1)continue;
-      const xs=isFol(W,a)||isFol(W,b)?[l+Math.min((r2-l)*0.12,14/s),r2-Math.min((r2-l)*0.12,14/s)]:[(l+r2)/2];
+      const two=isFol(W,a)||isFol(W,b),ins=Math.min((r2-l)*0.12,14/s),xs=two?[l+ins,r2-ins]:[(l+r2)/2],xv=two?[l,r2]:xs;/* disegnate un po' dentro, ma il numero è quello misurato all'estremo */
       if(xs.some(x=>btA(b,x)-tpA(a,x)<0.5||(btA(b,x)-tpA(a,x))*s<F*1.6))continue;/* troppo stretto per scriverci una misura leggibile */
       if(els.some(q=>q!==a&&q!==b&&Math.min(q.x+q.w,r2)-Math.max(q.x,l)>1&&q.y>=a.y+a.h-0.5&&q.y+q.h<=b.y+0.5))continue;
-      gDim+='<g>'+xs.map(x=>dimV(tpA(a,x),btA(b,x),X(x),gc)).join('')+'</g>'}}
+      gDim+='<g>'+xs.map((x,i)=>dimV(tpA(a,x),btA(b,x),X(x),gc,fmt(btA(b,xv[i])-tpA(a,xv[i])))).join('')+'</g>'}}
   const P=inv?[]:pts(W),pk=P.length>0,ty=Y(W.H)-G*1.1,UH=[...new Set(P.map(p=>p.h))];
   if(o.cont){/* vista in fila: larghezza in alto (o.ty) e altezze scritte in verticale accanto agli angoli e ai colmi */
     const hl=(x,h)=>txt(x,Y(h)+8,'h '+fmt(h),c.ink,'end',1,F*0.9);
