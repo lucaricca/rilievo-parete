@@ -246,7 +246,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='45';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='46';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -695,6 +695,14 @@ function build(W,o){
       +dimV(0,cl(e.y,ce),cx,col)+dimV(cl(e.y,ce),cl(e.y+e.h,ce),cx,col)+dimV(cl(e.y+e.h,ce),ce,cx,col)
       +(n>1?txt(cx,Y(W.H)-8-(ci%2)*F,e.name.slice(0,5),col,'middle',0,F*0.8):'')+'</g>';
   });
+  /* spazio libero tra due elementi uno sopra l'altro (vasca sotto, trave sopra): è un punto in cui va la carta, quindi si quota.
+     Se uno dei due è inclinato le misure sono due, ai due estremi del tratto in comune */
+  if(!o.cont){const tpA=(e,x)=>isFol(W,e)?hAtX(W,x)-(ceilOver(W,e)-e.y-e.h):e.y+e.h,btA=(e,x)=>tpA(e,x)-e.h,gc=o.live?c.mute:c.ink;
+    for(const a of els)for(const b of els){if(a===b)continue;const l=Math.max(a.x,b.x,0),r2=Math.min(a.x+a.w,b.x+b.w,W.W);if(r2-l<1)continue;
+      const xs=isFol(W,a)||isFol(W,b)?[l+Math.min((r2-l)*0.12,14/s),r2-Math.min((r2-l)*0.12,14/s)]:[(l+r2)/2];
+      if(xs.some(x=>btA(b,x)-tpA(a,x)<0.5||(btA(b,x)-tpA(a,x))*s<F*1.6))continue;/* troppo stretto per scriverci una misura leggibile */
+      if(els.some(q=>q!==a&&q!==b&&Math.min(q.x+q.w,r2)-Math.max(q.x,l)>1&&q.y>=a.y+a.h-0.5&&q.y+q.h<=b.y+0.5))continue;
+      gDim+='<g>'+xs.map(x=>dimV(tpA(a,x),btA(b,x),X(x),gc)).join('')+'</g>'}}
   const P=inv?[]:pts(W),pk=P.length>0,ty=Y(W.H)-G*1.1,UH=[...new Set(P.map(p=>p.h))];
   if(o.cont){/* vista in fila: larghezza in alto (o.ty) e altezze scritte in verticale accanto agli angoli e ai colmi */
     const hl=(x,h)=>txt(x,Y(h)+8,'h '+fmt(h),c.ink,'end',1,F*0.9);
