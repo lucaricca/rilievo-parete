@@ -52,7 +52,8 @@ main{display:grid;grid-template-columns:minmax(0,1fr)}
 .fig::before{content:'';position:absolute;left:-60%;right:-60%;bottom:0;height:64%;pointer-events:none;
 background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:46px 46px;background-position:50% 100%;
 transform:perspective(300px) rotateX(64deg);transform-origin:50% 100%;-webkit-mask-image:linear-gradient(transparent 8%,#000 75%);mask-image:linear-gradient(transparent 8%,#000 75%)}
-.fig.cont{overflow-x:auto;overflow-y:hidden}.fig.cont::before{display:none}
+.fig.cont::before{display:none}
+#zoomReset{position:absolute;right:max(5vw,12px);top:6px;z-index:2;min-height:32px;padding:0 10px;font-size:13px;background:var(--bar);border-color:var(--line)}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .side{padding:6px max(5vw,16px) 16px;display:grid;gap:22px;align-content:start}
 label,.note,.stats span{letter-spacing:.01em}
@@ -112,7 +113,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
   <button id="contBtn" hidden aria-pressed="false">Tutte in fila</button>
 </header>
 <main>
-  <div class="fig" id="fig"><svg id="svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Prospetto della parete"></svg></div>
+  <div class="fig" id="fig"><svg id="svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Prospetto della parete"></svg><button type="button" id="zoomReset" hidden>Vista intera</button></div>
   <div class="side">
     <p class="note" id="sampleNote">Rilievo di esempio: parete con TV e mobile basso. Prova a scrivere <code>tv sx 40</code> qui sotto, oppure premi “Nuovo progetto”.</p>
     <div class="chips" id="els"></div>
@@ -240,7 +241,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='37';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='38';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -680,7 +681,16 @@ function liveColors(){return{ink:col('--ink'),acc:col('--acc'),mute:col('--mute'
 /* ombra morbida sotto l'oggetto, come nella scena di un programma 3D (solo a schermo) */
 const shadow=(cx,cy,rx)=>`<defs><filter id="sh" x="-30%" y="-300%" width="160%" height="700%"><feGaussianBlur stdDeviation="${Math.max(5,rx*0.06).toFixed(1)}"/></filter></defs><ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${Math.max(7,rx*0.09).toFixed(1)}" fill="#000" opacity=".45" filter="url(#sh)" pointer-events="none"/>`;
 let view=null;
-function draw(){view=null;pview=null;$('#fig').classList.toggle('cont',cont);if(cont)return drawCont();$('#svg').style.width='';if(isPlan(wall()))return drawPlan(wall());
+/* zoom e spostamento del disegno con le dita: Z.k = ingrandimento (1 = intero), Z.x / Z.y = angolo in alto a sinistra della parte visibile, Zc = misure del disegno intero.
+   Si azzera cambiando parete o vista. La vista in fila, se è più larga dello schermo, si scorre di lato allo stesso modo. */
+let Z={k:1,x:0,y:0,key:''},Zc={w:0,h:0},zAt=0;
+function applyZ(){const f=$('#fig'),cw=f.clientWidth,ch=f.clientHeight,svg=$('#svg');Z.k=Math.max(1,Math.min(8,Z.k));const vw=cw/Z.k,vh=ch/Z.k;
+  Z.x=Math.max(0,Math.min(Math.max(0,Zc.w-vw),Z.x));Z.y=Math.max(0,Math.min(Math.max(0,Zc.h-vh),Z.y));
+  svg.setAttribute('viewBox',`${Z.x.toFixed(2)} ${Z.y.toFixed(2)} ${vw.toFixed(2)} ${vh.toFixed(2)}`);svg.style.touchAction=Z.k>1.001?'none':'pan-y';$('#zoomReset').hidden=!(Z.k>1.001)}
+const vpt=ev=>{const r=$('#svg').getBoundingClientRect();return[Z.x+(ev.clientX-r.left)/Z.k,Z.y+(ev.clientY-r.top)/Z.k]};
+function draw(){draw0();const vb=($('#svg').getAttribute('viewBox')||'0 0 0 0').split(/\s+/).map(Number);Zc={w:vb[2],h:vb[3]};$('#fig').scrollLeft=0;
+  const key=cont?'cont':wall().id;if(key!==Z.key)Z={k:1,x:0,y:0,key};applyZ()}
+function draw0(){view=null;pview=null;$('#fig').classList.toggle('cont',cont);if(cont)return drawCont();$('#svg').style.width='';if(isPlan(wall()))return drawPlan(wall());
   const svg=$('#svg'),cw=$('#fig').clientWidth,ch=$('#fig').clientHeight,W=wall();
   svg.setAttribute('viewBox',`0 0 ${cw} ${ch}`);
   if(!W.W||!W.H){svg.innerHTML=`<text x="${cw/2}" y="${ch/2}" text-anchor="middle" fill="${col('--mute')}" font-size="17" font-family="Archivo, sans-serif">Detta le misure della parete, es. 300x270</text>`;return}
@@ -690,7 +700,7 @@ function draw(){view=null;pview=null;$('#fig').classList.toggle('cont',cont);if(
 function drawCont(){
   const svg=$('#svg'),cw=$('#fig').clientWidth,ch=$('#fig').clientHeight;
   const b=buildCont({live:true,cw,ch,font:cw<520?11:12.5,gap:cw<520?19:23,pad:10,c:liveColors()});
-  svg.style.width=b.w>cw+1?b.w+'px':'';svg.setAttribute('viewBox',`0 0 ${b.w.toFixed(2)} ${ch}`);
+  svg.setAttribute('viewBox',`0 0 ${b.w.toFixed(2)} ${ch}`);
   svg.innerHTML=b.parts.map(p=>`<g data-wall="${esc(p.W.id)}" style="cursor:pointer">${p.b.gCov}${p.b.gSt}${p.b.gWall}${p.b.gEl}<g pointer-events="none">${p.b.gRv}</g></g>`).join('')+`<g pointer-events="none">${b.gDim}</g>`;
 }
 /* colori dell'SVG esportato: stesso mondo monocromo dell'app, su foglio bianco */
@@ -761,14 +771,14 @@ function renderAll(){
 }
 $('#els').addEventListener('click',ev=>{if(ev.target.closest('[data-add]'))return openAdd(null);const b=ev.target.closest('[data-sel]');if(!b)return;const W=wall();W.sel=W.sel===b.dataset.sel?null:b.dataset.sel;save();renderAll()});
 function openWall(id){cont=false;S.cur=id;save();renderAll();say('Stai lavorando su '+wall().name)}
-$('#contBtn').addEventListener('click',()=>{cont=!cont;renderAll();say(cont?($('#svg').style.width?'In fila: scorri di lato · tocca una parete per aprirla':'Pareti in fila: tocca una parete per aprirla'):'Stai lavorando su '+wall().name)});
+$('#contBtn').addEventListener('click',()=>{cont=!cont;renderAll();say(cont?(Zc.w>$('#fig').clientWidth+1?'In fila: scorri di lato · tocca una parete per aprirla':'Pareti in fila: tocca una parete per aprirla'):'Stai lavorando su '+wall().name)});
 $('#reordBtn').addEventListener('click',()=>{reord=!reord;renderAll();say(reord?'Usa le frecce per spostare una parete a sinistra o a destra':'Ordine delle pareti aggiornato')});
 $('#contWalls').addEventListener('click',ev=>{const mv=ev.target.closest('[data-mv]');
   if(mv){const ws=contWalls(),i=ws.findIndex(w=>w.id===mv.dataset.w),o=ws[i+ +mv.dataset.mv];if(i<0||!o)return;
     push();const a=S.walls.indexOf(ws[i]),b=S.walls.indexOf(o);S.walls[a]=o;S.walls[b]=ws[i];save();renderAll();
     return say(ws[i].name+' spostata a '+(mv.dataset.mv<0?'sinistra':'destra')+' · “annulla” per tornare indietro')}
   const b=ev.target.closest('[data-open]');if(b)openWall(b.dataset.open)});
-$('#svg').addEventListener('click',ev=>{if(cont){const g=ev.target.closest('[data-wall]');if(g)openWall(g.dataset.wall);return}if(Date.now()-lpAt<800)return;const g=ev.target.closest('[data-id]');const W=wall();W.sel=g?g.dataset.id:null;save();renderAll();if(g)say('Selezionato: '+(W.els.find(x=>x.id===W.sel)||{}).name+' — ora i comandi senza nome valgono per lui')});
+$('#svg').addEventListener('click',ev=>{if(Date.now()-zAt<350)return;if(cont){const g=ev.target.closest('[data-wall]');if(g)openWall(g.dataset.wall);return}if(Date.now()-lpAt<800)return;const g=ev.target.closest('[data-id]');const W=wall();W.sel=g?g.dataset.id:null;save();renderAll();if(g)say('Selezionato: '+(W.els.find(x=>x.id===W.sel)||{}).name+' — ora i comandi senza nome valgono per lui')});
 $('#editor').addEventListener('change',ev=>{if(ev.target.closest('[data-rel]'))return;const W=wall(),e=W.els.find(x=>x.id===W.sel);if(!e)return;push();
   if(ev.target.dataset.out){e.out=ev.target.dataset.out==='1';return commit(e.name+(e.out?': sporge dal muro':': rientra nel muro'))}
   if(ev.target.dataset.rv){e.rv={...rvOf(e),[ev.target.dataset.rv]:ev.target.checked};return commit(e.name+': spessore rivestito '+(rvTxt(e)?'('+rvTxt(e)+') '+m2(rvArea(W,e))+' m²':'nessuno'))}
@@ -877,17 +887,37 @@ $('#addForm').addEventListener('submit',ev=>{ev.preventDefault();const W=wall();
   commit('Nuovo: '+e.name+' '+fmt(w)+'×'+fmt(h)+' · posizione indicativa, fissala con sx … terra …')});
 const lpStop=()=>{clearTimeout(lpT);lpT=null};
 $('#svg').addEventListener('pointerdown',ev=>{lpStop();
-  if(isPlan(wall())){if(ev.button||!pview||cont)return;const g=planGeo(wall()),r=$('#svg').getBoundingClientRect(),x=(ev.clientX-r.left-pview.ox)/pview.s+g.x0,y=(ev.clientY-r.top-pview.oy)/pview.s+g.y0;let best=null;
+  if(isPlan(wall())){if(ev.button||!pview||cont)return;const g=planGeo(wall()),v=vpt(ev),x=(v[0]-pview.ox)/pview.s+g.x0,y=(v[1]-pview.oy)/pview.s+g.y0;let best=null;
     g.sg.forEach((q,i)=>{const d=Math.max(0,Math.min(q.l,(x-q.a[0])*q.dx+(y-q.a[1])*q.dy)),dist=Math.hypot(x-q.a[0]-q.dx*d,y-q.a[1]-q.dy*d);if(!best||dist<best.dist)best={side:i,d,dist}});
     if(!best)return;lpS=[ev.clientX,ev.clientY];
     lpT=setTimeout(()=>{lpT=null;lpAt=Date.now();if(navigator.vibrate)try{navigator.vibrate(15)}catch(e){}openAddPlan(best)},450);return}
-  if(ev.button||!view)return;const W=wall(),r=$('#svg').getBoundingClientRect();
-  const x=(ev.clientX-r.left-view.ox)/view.s,y=W.H-(ev.clientY-r.top-view.oy)/view.s;
+  if(ev.button||!view)return;const W=wall(),v=vpt(ev);
+  const x=(v[0]-view.ox)/view.s,y=W.H-(v[1]-view.oy)/view.s;
   if(x<0||y<0||x>W.W||y>hAt(W,x))return;lpS=[ev.clientX,ev.clientY];
   lpT=setTimeout(()=>{lpT=null;lpAt=Date.now();if(navigator.vibrate)try{navigator.vibrate(15)}catch(e){}openAdd({x,y})},450)});
 $('#svg').addEventListener('pointermove',ev=>{if(lpT&&Math.hypot(ev.clientX-lpS[0],ev.clientY-lpS[1])>16)lpStop()});
 for(const t of['pointerup','pointercancel','pointerleave'])$('#svg').addEventListener(t,lpStop);
 $('#svg').addEventListener('contextmenu',ev=>ev.preventDefault());
+{const svg=$('#svg'),ptrs=new Map();let pz=null,p1=null,tap=null,down=0;
+  const zoomAt=(k,cx,cy,ax,ay)=>{const r=svg.getBoundingClientRect();Z.k=Math.max(1,Math.min(8,k));Z.x=ax-(cx-r.left)/Z.k;Z.y=ay-(cy-r.top)/Z.k;applyZ()};
+  svg.addEventListener('pointerdown',ev=>{if(ev.button)return;ptrs.set(ev.pointerId,[ev.clientX,ev.clientY]);down=Date.now();
+    if(ptrs.size===2){lpStop();const[a,b]=[...ptrs.values()],r=svg.getBoundingClientRect(),mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
+      pz={d:Math.hypot(a[0]-b[0],a[1]-b[1])||1,k:Z.k,ax:Z.x+(mx-r.left)/Z.k,ay:Z.y+(my-r.top)/Z.k};p1=null}
+    else if(ptrs.size===1)p1={x:ev.clientX,y:ev.clientY,zx:Z.x,zy:Z.y,mv:false}});
+  svg.addEventListener('pointermove',ev=>{if(!ptrs.has(ev.pointerId))return;ptrs.set(ev.pointerId,[ev.clientX,ev.clientY]);
+    if(ptrs.size===2&&pz){const[a,b]=[...ptrs.values()];zoomAt(pz.k*Math.hypot(a[0]-b[0],a[1]-b[1])/pz.d,(a[0]+b[0])/2,(a[1]+b[1])/2,pz.ax,pz.ay);zAt=Date.now()}
+    else if(ptrs.size===1&&p1&&(Z.k>1.001||Zc.w>$('#fig').clientWidth+1)){const dx=ev.clientX-p1.x,dy=ev.clientY-p1.y;if(!p1.mv&&Math.hypot(dx,dy)<8)return;p1.mv=true;lpStop();
+      Z.x=p1.zx-dx/Z.k;if(Z.k>1.001)Z.y=p1.zy-dy/Z.k;applyZ();zAt=Date.now()}});
+  const end=ev=>{if(!ptrs.has(ev.pointerId))return;const was=ptrs.size;ptrs.delete(ev.pointerId);pz=null;
+    if(ptrs.size===1){const[q]=[...ptrs.values()];p1={x:q[0],y:q[1],zx:Z.x,zy:Z.y,mv:true}}
+    if(ev.type==='pointerup'&&was===1&&p1&&!p1.mv&&Date.now()-down<300){/* doppio tocco: ingrandisce su quel punto, oppure torna alla vista intera */
+      if(tap&&Date.now()-tap.t<350&&Math.hypot(ev.clientX-tap.x,ev.clientY-tap.y)<30){tap=null;zAt=Date.now();
+        if(Z.k>1.001){Z.k=1;Z.y=0;if(!cont)Z.x=0;applyZ()}else{const v=vpt(ev);zoomAt(2.5,ev.clientX,ev.clientY,v[0],v[1])}}
+      else tap={t:Date.now(),x:ev.clientX,y:ev.clientY}}
+    if(!ptrs.size)p1=null};
+  for(const t of['pointerup','pointercancel','pointerleave'])svg.addEventListener(t,end);
+  svg.addEventListener('wheel',ev=>{if(!ev.ctrlKey)return;ev.preventDefault();const v=vpt(ev);zoomAt(Z.k*Math.exp(-ev.deltaY*0.01),ev.clientX,ev.clientY,v[0],v[1])},{passive:false});
+  $('#zoomReset').addEventListener('click',()=>{Z.k=1;Z.y=0;if(!cont)Z.x=0;applyZ()})}
 
 /* ---------- colmi nella scheda parete ---------- */
 $('#addPk').addEventListener('click',()=>{const W=wall();if(!W.W||!W.H)return say('Prima le misure della parete, es. 300x270','err');
