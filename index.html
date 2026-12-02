@@ -53,6 +53,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr)}
 background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:46px 46px;background-position:50% 100%;
 transform:perspective(300px) rotateX(64deg);transform-origin:50% 100%;-webkit-mask-image:linear-gradient(transparent 8%,#000 75%);mask-image:linear-gradient(transparent 8%,#000 75%)}
 .fig.cont::before{display:none}
+#aFull.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 #zoomReset{position:absolute;right:max(5vw,12px);top:6px;z-index:2;min-height:32px;padding:0 10px;font-size:13px;background:var(--bar);border-color:var(--line)}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .side{padding:6px max(5vw,16px) 16px;display:grid;gap:22px;align-content:start}
@@ -242,13 +243,14 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
       <label>Larghezza cm<input type="number" inputmode="decimal" step="any" id="aW" placeholder="60"></label>
       <label>Altezza cm<input type="number" inputmode="decimal" step="any" id="aH" placeholder="60"></label>
     </div>
+    <div class="row" id="aFullRow"><button type="button" id="aFull" aria-pressed="false">Tutta altezza</button></div>
     <p class="note" id="aNote"></p>
     <div class="row"><button class="pri" type="submit">Aggiungi</button><button type="button" id="aCancel">Annulla</button></div>
   </form>
 </dialog>
 <script>
 {
-const VERSION='48';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='49';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -354,7 +356,13 @@ const outLR=W=>[Math.max(0,...W.els.map(e=>-e.x)),Math.max(0,...W.els.map(e=>e.x
 function widen(l,r){const W=wall();if(!W.W)return say('Prima le misure della parete','err');if(!(l>0)&&!(r>0))return say('Niente esce di lato: dimmi di quanto, es. allarga dx 23','err');
   push();const sl=sloped(W)&&!hasPk(W),nl=sl?hAtX(W,-l):0,nr=sl?hAtX(W,W.W+r):0;W.W+=l+r;for(const e of W.els)e.x+=l;if(W.pts)for(const q of W.pts)q.x+=l;if(sl)setH(W,Math.round(nl*10)/10,Math.round(nr*10)/10);
   noAnch=true;commit(W.name+' allargata'+(l?' di '+fmt(l)+' a sinistra':'')+(l&&r?' e':'')+(r?' di '+fmt(r)+' a destra':'')+': '+sizeTxt(W))}
-function commit(t,cls){{const mv=noAnch?[]:reAnchor();noAnch=false;if(mv.length)t+=' · '+(mv.length===1?mv[0]+' è rimasto attaccato':mv.join(', ')+' sono rimasti attaccati')+' a soffitto e bordi'}save();renderAll();const w=warnings(wall());say(w.length?t+' · '+w[0]:t,w.length?'warn':cls)}
+/* e.full = tutta altezza: l'elemento va da terra al soffitto nel punto in cui si trova, e si riadatta se lo sposti o se cambia la parete.
+   Se l'altezza o la distanza da terra vengono cambiate a mano, l'opzione si spegne */
+function fitFull(){const W=wall();if(isPlan(W)||!W.W)return;let O=null;try{O=hist.length?(JSON.parse(hist[hist.length-1]).walls||[]).find(w=>w.id===W.id):null}catch(e){}
+  for(const e of W.els){if(!e.full)continue;const q=O&&(O.els||[]).find(x=>x.id===e.id);
+    if(q&&q.full&&(q.h!==e.h||q.y!==e.y)&&q.x===e.x&&q.w===e.w&&JSON.stringify([O.W,O.H,O.HL,O.HR,O.pts,O.st])===JSON.stringify([W.W,W.H,W.HL,W.HR,W.pts,W.st])){delete e.full;continue}
+    e.y=Math.max(0,floorUnder(W,e));e.h=Math.max(1,Math.round((ceilOver(W,e)-e.y)*10)/10)}}
+function commit(t,cls){{const mv=noAnch?[]:reAnchor();noAnch=false;fitFull();if(mv.length)t+=' · '+(mv.length===1?mv[0]+' è rimasto attaccato':mv.join(', ')+' sono rimasti attaccati')+' a soffitto e bordi'}save();renderAll();const w=warnings(wall());say(w.length?t+' · '+w[0]:t,w.length?'warn':cls)}
 function undo(){if(!hist.length)return say('Niente da annullare','err');{const n=S.name,id=S.pid;S=JSON.parse(hist.pop());S.name=n;S.pid=id}save();renderAll();say('Annullato')}
 
 /* ---------- parser ---------- */
@@ -825,6 +833,7 @@ function renderAll(){
      .map(([k,l,ty,v])=>`<label>${l}${ty?'':' cm'}<input data-k="${k}" type="${ty||'number'}" ${ty?'':'inputmode="decimal" step="any"'} value="${ty?esc(v):+(+v).toFixed(1)}"></label>`).join('')}</div>
     ${e.d>0?`<div data-rvbox style="background:var(--cov);color:var(--ink);padding:10px 12px"><p style="margin:0 0 6px;font-size:14px">Spessore di ${fmt(e.d)} cm da rivestire (imbotte, fianchi): <b>${m2(rvArea(W,e))} m²</b></p><div class="row" style="gap:8px 18px">${[['l','Fianco sinistro'+(outOf(e)&&atEdge(W,e,'l')?' (contro il bordo: non conta)':'')],['r','Fianco destro'+(outOf(e)&&atEdge(W,e,'r')?' (contro il bordo: non conta)':'')],['t','Sopra'],['b','Sotto']].map(([k,l])=>`<label class="chk"><input type="checkbox" data-rv="${k}"${rvOf(e)[k]?' checked':''}> ${l}</label>`).join('')}</div><div class="row" style="gap:8px 18px;margin-top:8px">${[[1,'Sporge dal muro'],[0,'Rientra nel muro']].map(([v,l])=>`<label class="chk"><input type="radio" name="outEl" data-out="${v}"${outOf(e)==!!v?' checked':''}> ${l}</label>`).join('')}</div></div>`:''}
     ${relUI(W,e)}
+    <label class="chk"><input type="checkbox" id="fullEl"${e.full?' checked':''}> Tutta altezza (da terra al soffitto, dove si trova)</label>
     ${sloped(W)?`<label class="chk"><input type="checkbox" id="folEl"${e.fol??/^trave/.test(e.name)?' checked':''}> Segue la pendenza del soffitto (trave)</label>`:''}
     <label class="chk"><input type="checkbox" id="covEl"${e.cov?' checked':''}> La carta ci passa sopra (dente, pilastro)</label></div>`:'';
   $('#wallTitle').textContent=W.name;$('#wName').value=W.name;$('#wW').value=W.W||'';$('#wH').value=(sloped(W)?hL(W):W.H)||'';$('#wHR').value=sloped(W)?hR(W):'';{const P=pts(W),rb=$('#roofBox');if(sloped(W)||rb.dataset.wall!==W.id)rb.open=sloped(W);rb.dataset.wall=W.id;
@@ -866,6 +875,7 @@ $('#svg').addEventListener('click',ev=>{if(Date.now()-zAt<350)return;if(cont){co
 $('#editor').addEventListener('change',ev=>{if(ev.target.closest('[data-rel]'))return;const W=wall(),e=W.els.find(x=>x.id===W.sel);if(!e)return;push();
   if(ev.target.dataset.out){e.out=ev.target.dataset.out==='1';return commit(e.name+(e.out?': sporge dal muro':': rientra nel muro'))}
   if(ev.target.dataset.rv){e.rv={...rvOf(e),[ev.target.dataset.rv]:ev.target.checked};return commit(e.name+': spessore rivestito '+(rvTxt(e)?'('+rvTxt(e)+') '+m2(rvArea(W,e))+' m²':'nessuno'))}
+  if(ev.target.id==='fullEl'){if(ev.target.checked)e.full=true;else delete e.full;return commit(e.name+(e.full?': tutta altezza':': altezza libera'))}
   if(ev.target.id==='folEl'){e.fol=ev.target.checked;return commit(e.name+(e.fol?': segue la pendenza del soffitto':': dritto'))}
   if(ev.target.id==='covEl'){e.cov=ev.target.checked;return commit(e.name+(e.cov?' rivestito':' escluso'))}
   const k=ev.target.dataset.k,v=ev.target.value;if(!k)return;
@@ -944,7 +954,8 @@ let addPl=null,pview=null;
 /* pezzo di parete: dalla finestra Aggiungi si allunga la parete a sinistra o a destra (come il comando allarga) */
 const WPC=['parete a sinistra','parete a destra'];
 function addSetup(plan){$('#addChips').innerHTML=(plan?['porta','finestra','portafinestra','passaggio']:['quadro','tv','mobile','lampada','split','porta','finestra','presa','dente','taglio']).map(n=>`<button type="button" class="chip" data-n="${n}">${n}</button>`).join('')+(plan?'':WPC.map(n=>`<button type="button" class="chip add" data-n="${n}">+ ${n}</button>`).join(''));
-  $('#aH').parentElement.hidden=plan;$('#aW').placeholder=plan?'80':'60';$('#addTitle').textContent=plan?'Aggiungi porta o finestra':'Aggiungi elemento';$('#aName').value='';$('#aW').value='';$('#aH').value=''}
+  $('#aH').parentElement.hidden=plan;$('#aW').placeholder=plan?'80':'60';$('#addTitle').textContent=plan?'Aggiungi porta o finestra':'Aggiungi elemento';$('#aName').value='';$('#aW').value='';$('#aH').value='';$('#aFullRow').hidden=plan;setAFull(false)}
+function setAFull(v){const b=$('#aFull');b.classList.toggle('on',v);b.setAttribute('aria-pressed',v);$('#aH').disabled=v;$('#aH').placeholder=v?'da terra al soffitto':'60';if(v)$('#aH').value=''}
 /* pianta: pt = {side, d} = lato più vicino al punto toccato e distanza dall'inizio di quel lato */
 function openAddPlan(pt){const P=wall();if(!P.sides.length)return say('Prima almeno un lato, es. 420 destra','err');
   addPl=pt||{side:0,d:P.sides[0].l/2};addSetup(true);const L=P.sides[addPl.side].l,sx=planGeo(P).cw?addPl.d:L-addPl.d;
@@ -962,9 +973,10 @@ function openAdd(pt){const W=wall();if(!W.W||!W.H)return say('Prima le misure de
   $('#aNote').textContent=pt?`Centrato dove hai toccato: circa ${fmt(Math.round(pt.x))} da sinistra, ${fmt(Math.round(pt.y))} da terra. Poi fissi la posizione esatta dalla scheda o con sx / terra.`:'Parte centrato sulla parete. Poi fissi la posizione dalla scheda o con sx / terra.';
   $('#addDlg').showModal()}
 $('#addChips').addEventListener('click',ev=>{const b=ev.target.closest('[data-n]');if(!b)return;$('#aName').value=b.dataset.n;
-  if(!isPlan(wall())){const wp=WPC.includes(b.dataset.n);$('#aH').parentElement.hidden=wp;$('#aW').placeholder=wp?'':'60';if(wp)$('#aNote').textContent='Allunga la parete da quel lato di quanto scrivi in Larghezza. Tutto il resto rimane dov’è: poi nel pezzo nuovo metti un dente, una nicchia o quello che c’è.'}
+  if(!isPlan(wall())){const wp=WPC.includes(b.dataset.n);$('#aH').parentElement.hidden=wp;$('#aFullRow').hidden=wp;$('#aW').placeholder=wp?'':'60';if(wp)$('#aNote').textContent='Allunga la parete da quel lato di quanto scrivi in Larghezza. Tutto il resto rimane dov’è: poi nel pezzo nuovo metti un dente, una nicchia o quello che c’è.'}
   $('#aW').focus()});
 $('#aCancel').addEventListener('click',()=>$('#addDlg').close());
+$('#aFull').addEventListener('click',()=>setAFull(!$('#aFull').classList.contains('on')));
 $('#addForm').addEventListener('submit',ev=>{ev.preventDefault();const W=wall();if(isPlan(W))return addPlanOp();
   let n=$('#aName').value.trim().toLowerCase().replace(/\s+/g,' ');
   if(!n){$('#aNote').textContent='Scrivi un nome o scegline uno qui sopra.';return $('#aName').focus()}
@@ -974,9 +986,9 @@ $('#addForm').addEventListener('submit',ev=>{ev.preventDefault();const W=wall();
   const num=id=>{const f=parseFloat(String($(id).value).replace(',','.'));return f>0?f:60},w=num('#aW'),h=num('#aH');
   const fit=(c,size,max)=>size>=max?(max-size)/2:Math.round(Math.max(0,Math.min(max-size,c-size/2)));
   const ax=fit(addPt?addPt.x:W.W/2,w,W.W),atop=ceilOver(W,{x:ax,w});
-  push();const e={id:uid(),name:n,w,h,x:ax,y:fit(addPt?addPt.y:atop/2,h,atop),d:0,cov:COVER.test(n)};
+  push();const full=$('#aFull').classList.contains('on'),e={id:uid(),name:n,w,h:full?atop:h,x:ax,y:full?0:fit(addPt?addPt.y:atop/2,h,atop),d:0,cov:COVER.test(n)};if(full)e.full=true;
   W.els.push(e);W.sel=e.id;S.sampleFlag=false;$('#addDlg').close();
-  commit('Nuovo: '+e.name+' '+fmt(w)+'×'+fmt(h)+' · posizione indicativa, fissala con sx … terra …')});
+  commit('Nuovo: '+e.name+' '+fmt(w)+'×'+fmt(e.h)+(full?' · tutta altezza: fissa solo la distanza da sinistra o da destra':' · posizione indicativa, fissala con sx … terra …'))});
 const lpStop=()=>{clearTimeout(lpT);lpT=null};
 $('#svg').addEventListener('pointerdown',ev=>{lpStop();
   if(isPlan(wall())){if(ev.button||!pview||cont)return;const g=planGeo(wall()),v=vpt(ev),x=(v[0]-pview.ox)/pview.s+g.x0,y=(v[1]-pview.oy)/pview.s+g.y0;let best=null;
