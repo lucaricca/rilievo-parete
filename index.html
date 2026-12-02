@@ -248,7 +248,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='47';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='48';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -941,7 +941,9 @@ $('#prList').addEventListener('click',ev=>{const o=ev.target.closest('[data-pope
 /* ---------- aggiungi: pressione lunga sulla parete o "+ Aggiungi" ---------- */
 let addPt=null,lpAt=0,lpT=null,lpS=null;
 let addPl=null,pview=null;
-function addSetup(plan){$('#addChips').innerHTML=(plan?['porta','finestra','portafinestra','passaggio']:['quadro','tv','mobile','lampada','split','porta','finestra','presa','dente','taglio']).map(n=>`<button type="button" class="chip" data-n="${n}">${n}</button>`).join('');
+/* pezzo di parete: dalla finestra Aggiungi si allunga la parete a sinistra o a destra (come il comando allarga) */
+const WPC=['parete a sinistra','parete a destra'];
+function addSetup(plan){$('#addChips').innerHTML=(plan?['porta','finestra','portafinestra','passaggio']:['quadro','tv','mobile','lampada','split','porta','finestra','presa','dente','taglio']).map(n=>`<button type="button" class="chip" data-n="${n}">${n}</button>`).join('')+(plan?'':WPC.map(n=>`<button type="button" class="chip add" data-n="${n}">+ ${n}</button>`).join(''));
   $('#aH').parentElement.hidden=plan;$('#aW').placeholder=plan?'80':'60';$('#addTitle').textContent=plan?'Aggiungi porta o finestra':'Aggiungi elemento';$('#aName').value='';$('#aW').value='';$('#aH').value=''}
 /* pianta: pt = {side, d} = lato più vicino al punto toccato e distanza dall'inizio di quel lato */
 function openAddPlan(pt){const P=wall();if(!P.sides.length)return say('Prima almeno un lato, es. 420 destra','err');
@@ -959,11 +961,15 @@ function openAdd(pt){const W=wall();if(!W.W||!W.H)return say('Prima le misure de
   addPt=pt;addSetup(false);
   $('#aNote').textContent=pt?`Centrato dove hai toccato: circa ${fmt(Math.round(pt.x))} da sinistra, ${fmt(Math.round(pt.y))} da terra. Poi fissi la posizione esatta dalla scheda o con sx / terra.`:'Parte centrato sulla parete. Poi fissi la posizione dalla scheda o con sx / terra.';
   $('#addDlg').showModal()}
-$('#addChips').addEventListener('click',ev=>{const b=ev.target.closest('[data-n]');if(!b)return;$('#aName').value=b.dataset.n;$('#aW').focus()});
+$('#addChips').addEventListener('click',ev=>{const b=ev.target.closest('[data-n]');if(!b)return;$('#aName').value=b.dataset.n;
+  if(!isPlan(wall())){const wp=WPC.includes(b.dataset.n);$('#aH').parentElement.hidden=wp;$('#aW').placeholder=wp?'':'60';if(wp)$('#aNote').textContent='Allunga la parete da quel lato di quanto scrivi in Larghezza. Tutto il resto rimane dov’è: poi nel pezzo nuovo metti un dente, una nicchia o quello che c’è.'}
+  $('#aW').focus()});
 $('#aCancel').addEventListener('click',()=>$('#addDlg').close());
 $('#addForm').addEventListener('submit',ev=>{ev.preventDefault();const W=wall();if(isPlan(W))return addPlanOp();
   let n=$('#aName').value.trim().toLowerCase().replace(/\s+/g,' ');
   if(!n){$('#aNote').textContent='Scrivi un nome o scegline uno qui sopra.';return $('#aName').focus()}
+  if(WPC.includes(n)){const f=parseFloat(String($('#aW').value).replace(',','.'));if(!(f>0)){$('#aNote').textContent='Scrivi in Larghezza di quanti cm allungare la parete.';return $('#aW').focus()}
+    $('#addDlg').close();return n===WPC[0]?widen(f,0):widen(0,f)}
   if(W.els.some(e=>e.name===n)){let k=2;while(W.els.some(e=>e.name===n+k))k++;n+=k}
   const num=id=>{const f=parseFloat(String($(id).value).replace(',','.'));return f>0?f:60},w=num('#aW'),h=num('#aH');
   const fit=(c,size,max)=>size>=max?(max-size)/2:Math.round(Math.max(0,Math.min(max-size,c-size/2)));
