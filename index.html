@@ -68,7 +68,7 @@ label,.note,.stats span{letter-spacing:.01em}
 .chip.dropL{box-shadow:-4px 0 0 var(--ink)}.chip.dropR{box-shadow:4px 0 0 var(--ink)}
 .card{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:14px}
 .card h2{font-size:12px;font-weight:500;color:var(--mute);letter-spacing:.03em;margin:0;display:flex;justify-content:space-between;align-items:center;gap:8px}
-.card h2 button{color:var(--ink);font-size:14px;min-height:38px;border-color:var(--line)}
+.card h2 button{color:var(--ink);font-size:14px;min-height:38px;border-color:var(--line)}.card h2 button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}.card h2 .row{flex-wrap:nowrap}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px 18px}
 label{display:grid;gap:0;font-size:12px;color:var(--mute)}
 label input,label select{color:var(--ink)}
@@ -200,6 +200,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
         <li><code>larga 120</code>, <code>alta 70</code>, <code>prof 15</code> (o <code>spessore 15</code>)</li>
         <li><code>dente 40x270 dx 0 terra 0 prof 25</code>: tutto in una riga</li>
         <li><code>finestra 120x140 prof 30</code>: lo spessore (imbotte) di finestre, nicchie e rientranze si somma all’area: fianchi + lato sopra. Per gli altri elementi, o per cambiare i lati (fianchi, sopra, sotto), usa le spunte nella scheda o <code>imbotte porta</code> / <code>senza imbotte finestra</code></li>
+        <li><code>duplica presa sopra 11</code>: copia della presa, stessa misura e allineata, 11 cm sopra (anche <code>sotto</code>, <code>destra</code>, <code>sinistra</code>). <code>allinea presa2 dx a presa</code>: porta il bordo destro di presa2 in linea con quello di presa (anche <code>sx</code>, <code>centro</code>, <code>alto</code>, <code>basso</code>). Gli stessi pulsanti sono nella scheda dell’elemento</li>
         <li><code>elimina tv</code>, <code>rivesti dente</code>, <code>escludi mobile</code>, <code>annulla</code></li>
         <li><code>nome parete finestra</code>: cambia il nome della parete aperta (anche dal campo «Nome» nella scheda della parete).</li>
         <li>Con almeno due pareti misurate compare in alto “Tutte in fila”: le pareti una dopo l’altra, come lo sviluppo della stanza. Tocca una parete per aprirla; “Cambia ordine” sposta una parete a sinistra o a destra; l’SVG e “Copia misure” le comprendono tutte</li>
@@ -252,7 +253,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='55';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='56';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -402,6 +403,14 @@ function run(raw){
     if(m3){push();delete W.pts;W.W=+m3[1];setH(W,+m3[2],+m3[3]);S.sampleFlag=false;return commit(W.name+': '+sizeTxt(W))}}
   {const ma=t.match(/^allarga(?:\s+(?:la\s+)?parete)?(?:\s+(?:(?:a|di)\s+)?(?:(sx|sinistra|sin|dx|destra)\s+(?:di\s+)?(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s+(?:a\s+)?(sx|sinistra|sin|dx|destra)))?$/);
     if(ma){const sd=ma[1]||ma[4],n=+(ma[2]||ma[3]);if(!sd){const[l,r]=outLR(W);return widen(l,r)}return sd[0]==='s'?widen(n,0):widen(0,n)}}
+  {const DIR={sopra:'fl',su:'fl',sotto:'tp',giu:'tp',destra:'sx',dx:'sx',sinistra:'dx',sx:'dx'};
+    const md=t.match(/^(?:duplica|copia|raddoppia)(?:\s+(.+?))??(?:\s+(?:a\s+)?(sopra|su|sotto|giu|destra|dx|sinistra|sx))?(?:\s+(?:a|di)?\s*(\d+(?:\.\d+)?)(?:\s*cm)?)?$/);
+    if(md){const e=md[1]?findEl(W,md[1]):W.els.find(x=>x.id===W.sel);if(!e)return say(md[1]?'Non trovo “'+md[1]+'”':'Indica cosa duplicare, es. “duplica presa sopra 11”','err');
+      const k=DIR[md[2]]||'fl',d=md[3]?+md[3]:0;push();const c=dupEl(W,e,k,d);return commit(dupMsg(W,c,e,k,d))}
+    const AL={sx:'l',sinistra:'l',dx:'r',destra:'r',centro:'c',alto:'t',sopra:'t',basso:'b',sotto:'b'};
+    const ml=t.match(/^allinea\s+(?:(.+?)\s+)?(?:a\s+|al\s+|in\s+)?(sx|sinistra|dx|destra|centro|alto|sopra|basso|sotto)\s+(?:a|al|alla|allo|con|con\s+il|con\s+la|di)\s+(.+)$/);
+    if(ml){const e=ml[1]?findEl(W,ml[1]):W.els.find(x=>x.id===W.sel),r=findEl(W,ml[3]);if(!e)return say(ml[1]?'Non trovo “'+ml[1]+'”':'Indica cosa allineare, es. “allinea presa2 dx a presa”','err');if(!r)return say('Non trovo “'+ml[3]+'”','err');if(r===e)return say(e.name+' non può allinearsi a se stesso','err');
+      const k=AL[ml[2]];push();alignEl(e,r,k);W.sel=e.id;return commit(e.name+' allineato '+ALW[k]+' con '+r.name+' · sx '+fmt(e.x)+' · terra '+fmt(e.y))}}
   let m=t.match(/^(elimina|cancella|togli|rimuovi)\s+(.+)$/);
   if(m){const e=findEl(W,m[2]);if(!e)return say('Non trovo “'+m[2]+'”','err');push();W.els=W.els.filter(x=>x!==e);if(W.sel===e.id)W.sel=null;return commit(e.name+' eliminato')}
   m=t.match(/^(senza\s+imbotte|imbotte)\s+(.+)$/);
@@ -479,9 +488,18 @@ function run(raw){
 /* posizione rispetto a un altro elemento: k = lato di e da cui si misura */
 const RELW={sx:'a destra di',dx:'a sinistra di',fl:'sopra',tp:'sotto'};
 function placeRel(e,r,k,d){if(k==='sx')e.x=r.x+r.w+d;else if(k==='dx')e.x=r.x-d-e.w;else if(k==='fl')e.y=r.y+r.h+d;else if(k==='tp')e.y=r.y-d-e.h}
+/* duplica: copia dell'elemento, stessa misura, allineata a lui, a distanza d dal lato scelto (k come in placeRel) */
+let dupOpen=null,dupD='';
+const DUPW={fl:'Sopra',tp:'Sotto',sx:'A destra',dx:'A sinistra'};
+function dupEl(W,e,k,d){const base=e.name.replace(/\s*\d+$/,'')||e.name;let n=2;while(W.els.some(x=>x.name===base+n))n++;
+  const c=JSON.parse(JSON.stringify(e));c.id=uid();c.name=base+n;if(k==='fl'||k==='tp')delete c.full;placeRel(c,e,k,d);W.els.push(c);W.sel=c.id;if(dupOpen)dupOpen=c.id;return c}
+const dupMsg=(W,c,e,k,d)=>'Nuovo: '+c.name+' '+fmt(c.w)+'×'+fmt(c.h)+', '+(d?fmt(d)+' cm ':'attaccato ')+RELW[k]+' '+e.name+' · sx '+fmt(c.x)+' · terra '+fmt(c.y);
+/* allinea un bordo (o il centro) di e allo stesso bordo di r */
+const ALW={l:'a sinistra',r:'a destra',c:'al centro',t:'in alto',b:'in basso'};
+function alignEl(e,r,k){if(k==='l')e.x=r.x;else if(k==='r')e.x=r.x+r.w-e.w;else if(k==='c')e.x=r.x+r.w/2-e.w/2;else if(k==='t')e.y=r.y+r.h-e.h;else if(k==='b')e.y=r.y}
 function relUI(W,e){const o=W.els.filter(x=>x!==e).sort((a,b)=>a.x-b.x);if(!o.length)return'';
   const near=o.reduce((a,b)=>Math.abs(b.x+b.w/2-e.x-e.w/2)<Math.abs(a.x+a.w/2-e.x-e.w/2)?b:a),side=near.x+near.w/2<=e.x+e.w/2?'sx':'dx';
-  return `<div data-rel><p class="note" style="margin-bottom:6px">Distanza da un altro elemento (invece che dal muro)</p><div class="grid"><label>Distanza cm<input type="number" inputmode="decimal" step="any" id="relD"></label><label>Posizione<select id="relS">${Object.keys(RELW).map(k=>`<option value="${k}"${k===side?' selected':''}>${RELW[k]}</option>`).join('')}</select></label><label>Elemento<select id="relE">${o.map(x=>`<option value="${esc(x.id)}"${x===near?' selected':''}>${esc(x.name)}</option>`).join('')}</select></label></div><div class="row" style="margin-top:10px"><button type="button" id="relGo">Applica</button></div></div>`}
+  return `<div data-rel><p class="note" style="margin-bottom:6px">Distanza da un altro elemento (invece che dal muro)</p><div class="grid"><label>Distanza cm<input type="number" inputmode="decimal" step="any" id="relD"></label><label>Posizione<select id="relS">${Object.keys(RELW).map(k=>`<option value="${k}"${k===side?' selected':''}>${RELW[k]}</option>`).join('')}</select></label><label>Elemento<select id="relE">${o.map(x=>`<option value="${esc(x.id)}"${x===near?' selected':''}>${esc(x.name)}</option>`).join('')}</select></label></div><div class="row" style="margin-top:10px"><button type="button" id="relGo">Applica</button></div><p class="note" style="margin:12px 0 6px">Oppure allinea all’elemento scelto</p><div class="row">${Object.keys(ALW).map(k=>`<button type="button" class="chip" data-al="${k}">${ALW[k]}</button>`).join('')}</div></div>`}
 function warnings(W){const out=[];if(!W.W)return out;{const er=stErr(W);if(er)out.push('attenzione: '+er)}
   if(stOf(W))for(const e of W.els){const u=floorUnder(W,e)-e.y;if(u>0.05&&-e.y<=0.05)out.push('attenzione: '+e.name+' finisce sotto la scala di '+fmt(u)+' cm')}
   for(const e of W.els){const o=Math.max(-e.x,-e.y,e.x+e.w-W.W,e.y+e.h-ceilOver(W,e));if(o>0.05)out.push('attenzione: '+e.name+' esce dalla parete di '+fmt(o)+' cm')}
@@ -838,7 +856,7 @@ function renderAll(){
   $('#sampleNote').hidden=!S.sampleFlag||cont;
   $('#els').innerHTML=(W.els.map(e=>`<button class="chip${e.id===W.sel?' on':''}" data-sel="${esc(e.id)}">${esc(e.name)}</button>`).join(''))+(W.W?'<button class="chip add" data-add>+ Aggiungi</button>':'');
   const e=W.els.find(x=>x.id===W.sel);
-  $('#editor').innerHTML=e?`<div class="card"><h2>${esc(e.name)}<button id="delEl">Elimina</button></h2><div class="grid">
+  $('#editor').innerHTML=e?`<div class="card"><h2>${esc(e.name)}<span class="row"><button id="dupEl"${dupOpen===e.id?' class="on"':''}>Duplica</button><button id="delEl">Elimina</button></span></h2>${dupOpen===e.id?`<div data-dup style="background:var(--cov);color:var(--ink);padding:10px 12px"><p style="margin:0 0 8px;font-size:14px">Copia di ${esc(e.name)}, stessa misura e allineata. A che distanza e da che parte?</p><div class="grid"><label>Distanza cm<input type="number" inputmode="decimal" step="any" id="dupD" value="${esc(dupD)}"></label></div><div class="row" style="margin-top:10px">${Object.keys(DUPW).map(k=>`<button type="button" class="chip" data-dupk="${k}">${DUPW[k]}</button>`).join('')}</div></div>`:''}<div class="grid">
     ${[['name','Nome','text',e.name],['w','Larghezza',0,e.w],['h','Altezza',0,e.h],['x','Da sinistra',0,e.x],['dx','Da destra',0,W.W-e.x-e.w],['y','Da terra',0,e.y],['tp','Dal soffitto',0,ceilOver(W,e)-e.y-e.h],['d','Spessore / profondità',0,e.d||0]]
      .map(([k,l,ty,v])=>`<label>${l}${ty?'':' cm'}<input data-k="${k}" type="${ty||'number'}" ${ty?'':'inputmode="decimal" step="any"'} value="${ty?esc(v):+(+v).toFixed(1)}"></label>`).join('')}</div>
     ${e.d>0?`<div data-rvbox style="background:var(--cov);color:var(--ink);padding:10px 12px"><p style="margin:0 0 6px;font-size:14px">Spessore di ${fmt(e.d)} cm da rivestire (imbotte, fianchi): <b>${m2(rvArea(W,e))} m²</b></p><div class="row" style="gap:8px 18px">${[['l','Fianco sinistro'+(outOf(e)&&atEdge(W,e,'l')?' (contro il bordo: non conta)':'')],['r','Fianco destro'+(outOf(e)&&atEdge(W,e,'r')?' (contro il bordo: non conta)':'')],['t','Sopra'],['b','Sotto']].map(([k,l])=>`<label class="chk"><input type="checkbox" data-rv="${k}"${rvOf(e)[k]?' checked':''}> ${l}</label>`).join('')}</div><div class="row" style="gap:8px 18px;margin-top:8px">${[[1,'Sporge dal muro'],[0,'Rientra nel muro']].map(([v,l])=>`<label class="chk"><input type="radio" name="outEl" data-out="${v}"${outOf(e)==!!v?' checked':''}> ${l}</label>`).join('')}</div></div>`:''}
@@ -883,7 +901,7 @@ $('#contWalls').addEventListener('click',ev=>{if(Date.now()-dgAt<400)return;cons
     return say(ws[i].name+' spostata a '+(mv.dataset.mv<0?'sinistra':'destra')+' · “annulla” per tornare indietro')}
   const b=ev.target.closest('[data-open]');if(b)openWall(b.dataset.open)});
 $('#svg').addEventListener('click',ev=>{if(Date.now()-zAt<350)return;if(cont){const g=ev.target.closest('[data-wall]');if(g)openWall(g.dataset.wall);return}if(Date.now()-lpAt<800)return;const g=ev.target.closest('[data-id]');const W=wall();W.sel=g?g.dataset.id:null;save();renderAll();if(g)say('Selezionato: '+(W.els.find(x=>x.id===W.sel)||{}).name+' — ora i comandi senza nome valgono per lui')});
-$('#editor').addEventListener('change',ev=>{if(ev.target.closest('[data-rel]'))return;const W=wall(),e=W.els.find(x=>x.id===W.sel);if(!e)return;push();
+$('#editor').addEventListener('change',ev=>{if(ev.target.closest('[data-rel],[data-dup]'))return;const W=wall(),e=W.els.find(x=>x.id===W.sel);if(!e)return;push();
   if(ev.target.dataset.out){e.out=ev.target.dataset.out==='1';return commit(e.name+(e.out?': sporge dal muro':': rientra nel muro'))}
   if(ev.target.dataset.rv){e.rv={...rvOf(e),[ev.target.dataset.rv]:ev.target.checked};return commit(e.name+': spessore rivestito '+(rvTxt(e)?'('+rvTxt(e)+') '+m2(rvArea(W,e))+' m²':'nessuno'))}
   if(ev.target.id==='outCovEl'){if(ev.target.checked)e.outCov=true;else delete e.outCov;return commit(e.name+(e.outCov?': rivestito anche fuori dalla parete, '+m2(frontOut0(W,e))+' m² in più':': rivestito solo dentro la parete'))}
@@ -897,6 +915,13 @@ $('#editor').addEventListener('change',ev=>{if(ev.target.closest('[data-rel]'))r
 $('#editor').addEventListener('click',ev=>{if(ev.target.id!=='relGo')return;const W=wall(),e=W.els.find(x=>x.id===W.sel),r=W.els.find(x=>x.id===$('#relE').value),k=$('#relS').value,d=parseFloat(String($('#relD').value).replace(',','.'));
   if(!e||!r)return;if(isNaN(d)){say('Scrivi la distanza in cm','err');return $('#relD').focus()}
   push();placeRel(e,r,k,d);commit(e.name+': '+fmt(d)+' cm '+RELW[k]+' '+r.name+' · sx '+fmt(e.x)+' · terra '+fmt(e.y))});
+$('#editor').addEventListener('click',ev=>{const W=wall(),e=W.els.find(x=>x.id===W.sel);if(!e)return;
+  if(ev.target.id==='dupEl'){dupOpen=dupOpen===e.id?null:e.id;renderAll();if(dupOpen){const f=$('#dupD');if(f&&!f.value)f.focus()}return}
+  const dk=ev.target.dataset.dupk;
+  if(dk){const v=String($('#dupD').value).replace(',','.'),d=v.trim()===''?NaN:parseFloat(v);if(isNaN(d)){say('Scrivi a che distanza va la copia, in cm (0 = attaccata)','err');return $('#dupD').focus()}
+    dupD=String(d);push();const c=dupEl(W,e,dk,d);return commit(dupMsg(W,c,e,dk,d))}
+  const ak=ev.target.dataset.al;
+  if(ak){const r=W.els.find(x=>x.id===$('#relE').value);if(!r)return;push();alignEl(e,r,ak);return commit(e.name+' allineato '+ALW[ak]+' con '+r.name+' · sx '+fmt(e.x)+' · terra '+fmt(e.y))}});
 $('#editor').addEventListener('click',ev=>{if(ev.target.id!=='delEl')return;const W=wall();push();const e=W.els.find(x=>x.id===W.sel);W.els=W.els.filter(x=>x!==e);W.sel=null;commit(e.name+' eliminato · “annulla” per ripristinare')});
 for(const[id,k]of[['wName','name'],['wW','W'],['wH','H'],['wHR','HR']])$('#'+id).addEventListener('change',ev=>{const W=wall();push();
   if(k==='name')W.name=ev.target.value.trim()||W.name;else{const f=parseFloat(ev.target.value);
