@@ -167,6 +167,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
       <div class="row">
         <button class="pri" id="dl">Scarica SVG</button>
         <button id="share" hidden>Condividi SVG</button>
+        <button id="sharePng" hidden>Condividi immagine</button>
         <button id="copySvg">Copia SVG</button>
         <button id="copyTxt">Copia misure</button>
         <button id="dxf" hidden>Scarica DXF</button>
@@ -251,7 +252,7 @@ dialog form{display:grid;gap:14px}dialog h2{font-size:15px;font-weight:500;margi
 </dialog>
 <script>
 {
-const VERSION='54';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
+const VERSION='55';/* da aumentare a ogni pubblicazione: si legge in fondo alla pagina */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>{const r=Math.round(n*10)/10;return (Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
@@ -1067,7 +1068,16 @@ $('#copySvg').addEventListener('click',()=>{const t=exportSvg();if(!t)return say
 $('#copyTxt').addEventListener('click',()=>copy(summary(),'Misure copiate','Copia le misure'));
 const svgName=()=>['rilievo',slug(S.name||''),cont?'pareti-in-fila':slug(wall().name)].filter(Boolean).join('-')+'.svg';
 const svgFile=t=>new File([t],svgName(),{type:'image/svg+xml'});
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const canFile=f=>{try{return !!(navigator.canShare&&navigator.canShare({files:[f]}))}catch(e){return false}};
+/* solo il file, senza titolo né testo: con un titolo insieme al file alcune destinazioni (AirDrop, WhatsApp) ricevono il testo e scartano il file */
+async function shareFile(f,ok){try{await navigator.share({files:[f]});say(ok)}catch(e){if(e&&e.name==='AbortError')return;say('Condivisione non riuscita ('+(e&&e.name||'errore')+'): usa “Copia SVG” e incollalo in Note o in una mail','err')}}
+/* immagine PNG del disegno su fondo bianco: per WhatsApp e simili, che non accettano gli SVG */
+function svgPng(t){return new Promise((res,rej)=>{const vb=(t.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/)||[]),w=+vb[1]||1000,h=+vb[2]||1000,k=Math.min(3,2400/Math.max(w,h)),img=new Image(),url=URL.createObjectURL(new Blob([t.replace(/width="[\d.]+cm" height="[\d.]+cm"/,`width="${w}" height="${h}"`)],{type:'image/svg+xml'}));
+  img.onload=()=>{try{const c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);c.toBlob(b=>b?res(b):rej(new Error('png')),'image/png')}catch(e){rej(e)}};
+  img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('img'))};img.src=url})}
 $('#dl').addEventListener('click',async()=>{const t=exportSvg();if(!t)return say('Prima le misure della parete','err');
+  if(isIOS&&!downloads&&canFile(svgFile(t)))return shareFile(svgFile(t),'Scegli «Salva su File» per tenerlo, oppure AirDrop');
   try{
     if(downloads)await downloads.save({filename:svgName(),data:t});
     else{const url=URL.createObjectURL(new Blob([t],{type:'image/svg+xml'})),a=document.createElement('a');
@@ -1079,10 +1089,15 @@ $('#dxf').addEventListener('click',async()=>{const P=wall();if(!isPlan(P)||!P.si
     else{const url=URL.createObjectURL(new Blob([t],{type:'application/dxf'})),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000)}
     say('DXF salvato: '+name+(planGeo(P).closed?'':' · attenzione: la pianta non è chiusa'))}catch(e){say('Download del DXF non riuscito','err')}});
 /* Condividi: foglio di condivisione del telefono (AirDrop al Mac, File, Mail…) */
-try{if(navigator.canShare&&navigator.canShare({files:[new File(['<svg/>'],'x.svg',{type:'image/svg+xml'})]}))$('#share').hidden=false}catch(e){}
+if(canFile(new File(['<svg/>'],'x.svg',{type:'image/svg+xml'})))$('#share').hidden=false;
+if(canFile(new File([new Uint8Array(1)],'x.png',{type:'image/png'})))$('#sharePng').hidden=false;
+let pngC=null;
+$('#sharePng').addEventListener('click',async()=>{const t=exportSvg();if(!t)return say('Prima le misure della parete','err');
+  /* l'iPhone accetta la condivisione solo subito dopo il tocco: se preparare l'immagine ha richiesto troppo, resta pronta e basta toccare di nuovo */
+  let f;try{if(!pngC||pngC.t!==t)pngC={t,f:new File([await svgPng(t)],svgName().replace(/svg$/,'png'),{type:'image/png'})};f=pngC.f}catch(e){return say('Non riesco a creare l’immagine: usa “Condividi SVG”','err')}
+  try{await navigator.share({files:[f]});say('Immagine condivisa')}catch(e){if(e&&e.name==='AbortError')return;say(e&&e.name==='NotAllowedError'?'Immagine pronta: tocca di nuovo «Condividi immagine»':'Condivisione non riuscita ('+(e&&e.name||'errore')+')','err')}});
 $('#share').addEventListener('click',async()=>{const t=exportSvg();if(!t)return say('Prima le misure della parete','err');
-  try{await navigator.share({files:[svgFile(t)],title:pj()+(cont?'Pareti in fila':wall().name)});say('SVG condiviso')}
-  catch(e){if(e&&e.name==='AbortError')return;say('Condivisione non riuscita: usa “Scarica SVG” o “Copia SVG”','err')}});
+  shareFile(svgFile(t),'SVG condiviso')});
 
 /* ---------- PWA: uso offline e dati protetti ---------- */
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
